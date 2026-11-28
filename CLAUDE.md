@@ -15,30 +15,30 @@ automatically, and the app shows who is getting overdue. It ships on F-Droid as
      `./gradlew testDebugUnitTest assembleDebug assembleRelease`, which is what
      CI runs.
 3. Write a QA plan and test it by hand. Confirm everything works.
-4. Open the PR **in the fork** (`gh pr create --repo ashwin1287/friends`) and
-   merge it to the fork's `main`. Only then move on to the next task.
+4. Open the PR in `phonepvr/friends` (`gh pr create --repo phonepvr/friends`)
+   and merge it to `main`. Only then move on to the next task.
 5. Start each new task from the latest `main`
    (`git checkout main && git pull`, then create a new branch).
 
-### Fork setup
+### Repo
 
-We work in a fork. Changes go upstream only when a whole feature is done.
+All work happens in `phonepvr/friends` (`origin`). The old fork
+`ashwin1287/friends` is being retired: archived once 1.1.5 has shipped.
 
-- `origin` is the fork, `ashwin1287/friends`. Push branches here and open the
-  day-to-day PRs here.
-- `upstream` is the original repo, `phonepvr/friends`. We have write access
-  (not admin): we can push, merge PRs and set Actions secrets, but repo
-  settings stay with the owner. We still don't push to upstream `main`
-  directly. When a feature is finished, open a PR from the fork into upstream:
-  `gh pr create --repo phonepvr/friends --head ashwin1287:<branch>`.
-  Don't open or merge upstream PRs unless asked.
-- To sync with upstream: `git fetch upstream && git checkout main &&
-  git merge upstream/main && git push origin main`.
-- This `CLAUDE.md` goes upstream along with the rest of the fork's work.
-- Secrets differ per repo: upstream holds the F-Droid `SIGNING_*` key, the
-  fork holds the Play `UPLOAD_*` key (see `SIGNING.md`). A release tag on a
-  repo without the `UPLOAD_*` secrets still ships the APK, but skips the Play
+- `phonepvr` is a separate owner. We have write access, not admin: we can
+  push branches, merge PRs, tag releases and set Actions secrets. Branch
+  protection, environments, Actions policies, Pages settings and
+  collaborators are the owner's to change.
+- Push branches, never commit straight to `main`; every change goes through a PR.
+- Signing secrets all live here: `SIGNING_*` is the F-Droid/GitHub release
+  key, `UPLOAD_*` the Google Play upload key (see `SIGNING.md`). A release
+  tag without the `UPLOAD_*` secrets still ships the APK, but skips the Play
   bundle with a warning.
+- The privacy policy is not in this repo. It lives in `ashwin1287/bondwidth`
+  and is served at https://ashwin1287.github.io/bondwidth/privacy-policy/.
+- Google Play gets the same build as F-Droid: `release.yml` attaches
+  `Bondwidth-X.Y.Z.aab` to each release, and it is uploaded to the Play
+  Console by hand.
 
 ## Build and test
 

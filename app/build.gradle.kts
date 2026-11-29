@@ -9,12 +9,15 @@ plugins {
 
 android {
     namespace = "com.phonepvr.friends"
-    compileSdk = 35
+    // Google Play requires new apps and updates to target Android 16 (API 36)
+    // since 2026-08-31. Unit tests still run on SDK 35: see
+    // src/test/resources/robolectric.properties.
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.phonepvr.friends"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
 
         // ── Release identity (the F-Droid channel) ──────────────────────────
         // F-Droid builds the tagged source with NO environment set, so it ships

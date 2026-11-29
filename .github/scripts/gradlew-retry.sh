@@ -18,7 +18,9 @@ for attempt in $(seq 1 "$attempts"); do
   if [ "$status" -eq 0 ]; then
     exit 0
   fi
-  if ! grep -q -E "Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|download) |Read timed out|Connection reset" "$log"; then
+  # MavenArtifactFetcher: Robolectric's own download of android-all jars,
+  # which fails the tests themselves rather than Gradle's resolution.
+  if ! grep -q -E "Received status code (429|5[0-9][0-9])|Could not (GET|HEAD|download) |Read timed out|Connection reset|MavenArtifactFetcher" "$log"; then
     exit "$status"
   fi
   if [ "$attempt" -lt "$attempts" ]; then

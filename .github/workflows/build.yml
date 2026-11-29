@@ -38,6 +38,17 @@ jobs:
         with:
           cache-provider: basic
 
+      # Robolectric downloads its android-all jars itself while tests run
+      # (into ~/.m2, outside the Gradle cache). Caching them means a run
+      # normally doesn't touch Maven Central for them at all, so a 429 there
+      # can't fail the tests.
+      - name: Cache Robolectric Android jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-
+
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 

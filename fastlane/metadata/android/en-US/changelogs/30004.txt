@@ -1,0 +1,1 @@
+Call history is now only asked for when Bondwidth is your phone app. If it is not, the app offers to become your phone app instead of showing the permission prompt. Access you granted before keeps working.

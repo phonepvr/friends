@@ -64,7 +64,7 @@ jobs:
           # leaving CodeQL with an empty database and a "configuration error"
           # instead of a real analysis result. -x test keeps it to the fastest
           # compile-only path; clean + --no-build-cache force actual compilation.
-          ./gradlew clean assembleDebug -x test --no-build-cache
+          .github/scripts/gradlew-retry.sh clean assembleDebug -x test --no-build-cache
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4

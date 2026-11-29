@@ -75,7 +75,7 @@ jobs:
           # (it then signs with its own key). Catches release-only breakage
           # here rather than in an F-Droid build. The release APK is unsigned
           # and not published; the steps below still ship the debug APK.
-          ./gradlew testDebugUnitTest assembleDebug assembleRelease --stacktrace
+          .github/scripts/gradlew-retry.sh testDebugUnitTest assembleDebug assembleRelease --stacktrace
 
       - name: Rename APK with Bondwidth branding
         run: |

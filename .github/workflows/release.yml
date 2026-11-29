@@ -64,7 +64,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          ./gradlew assembleRelease --stacktrace
+          .github/scripts/gradlew-retry.sh assembleRelease --stacktrace
 
       - name: Stage APK named by versionName
         id: stage
@@ -129,7 +129,7 @@ jobs:
           # and the bundle comes out unsigned. jarsigner then signs it with the
           # upload key alone; a bundle carrying both signatures would be rejected.
           unset SIGNING_KEYSTORE_PATH SIGNING_STORE_PASSWORD SIGNING_KEY_PASSWORD SIGNING_KEY_ALIAS
-          ./gradlew bundleRelease --stacktrace
+          .github/scripts/gradlew-retry.sh bundleRelease --stacktrace
 
       - name: Sign bundle with the upload key
         if: steps.upload.outputs.ready == 'true'

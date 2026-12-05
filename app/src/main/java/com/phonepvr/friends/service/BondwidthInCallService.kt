@@ -10,12 +10,13 @@ import android.telecom.DisconnectCause
 import android.telecom.InCallService
 import com.phonepvr.friends.data.dialer.CallPlacer
 import com.phonepvr.friends.data.dialer.SimMemory
-import com.phonepvr.friends.data.incall.CallDirection
 import com.phonepvr.friends.data.incall.CallSession
 import com.phonepvr.friends.data.incall.CallSimpleState
+import com.phonepvr.friends.data.incall.CallSnapshot
 import com.phonepvr.friends.data.incall.CallerIdentityResolver
 import com.phonepvr.friends.data.incall.ProximityPolicy
 import com.phonepvr.friends.data.incall.ProximityScreenLock
+import com.phonepvr.friends.data.incall.RingAlert
 import com.phonepvr.friends.data.incall.Ringer
 import com.phonepvr.friends.data.settings.SettingsRepository
 import com.phonepvr.friends.ui.incall.InCallActivity
@@ -73,10 +74,11 @@ class BondwidthInCallService : InCallService() {
         scope.launch {
             combine(
                 callSession.snapshot,
+                callSession.callWaiting.map { it?.ongoing },
                 callSession.audio,
                 settingsRepository.settings.map { it.proximityScreenOff }.distinctUntilChanged(),
-            ) { call, audio, enabled ->
-                ProximityPolicy.decide(call, audio.route, enabled)
+            ) { call, ongoing, audio, enabled ->
+                ProximityPolicy.decide(call, audio.route, enabled, ongoing)
             }
                 .distinctUntilChanged()
                 .collect { proximityScreenLock.update(it) }
@@ -222,23 +224,42 @@ class BondwidthInCallService : InCallService() {
         if (snapshot == null || snapshot.state == CallSimpleState.DISCONNECTED) {
             return
         }
-        // Drive the ringtone + vibration from the state machine. Re-entering
-        // start() while already playing is a no-op, so it's safe to call on
-        // every state-change re-post.
-        val isIncomingRing = snapshot.state == CallSimpleState.RINGING &&
-            snapshot.direction == CallDirection.INCOMING
-        if (isIncomingRing) ringer.start(snapshot.number) else ringer.stop()
+        // Drive the ringtone / call-waiting beep from the state machine.
+        // Re-entering either while already playing is a no-op, so it's safe
+        // to call on every state-change re-post.
+        when (callSession.ringAlert.value) {
+            RingAlert.RINGTONE -> ringer.start(snapshot.number)
+            RingAlert.CALL_WAITING_TONE -> ringer.startCallWaitingTone()
+            RingAlert.NONE -> ringer.stop()
+        }
+
+        // Call waiting: the main notification keeps showing the call in
+        // progress, and the ringing call gets its own heads-up.
+        val waiting = callSession.callWaiting.value
+        val mainCall = waiting?.ongoing ?: snapshot
+        if (waiting == null) callNotifier.cancelWaiting()
 
         // Resolve the caller's name off the main thread, then re-post.
         scope.launch {
-            val identity = callerIdentityResolver.resolve(snapshot.number)
-            val name = identity.displayName
-                ?: snapshot.callerDisplayName
-                ?: snapshot.number.ifBlank { "Unknown" }
-            val notification = callNotifier.build(snapshot, name, callSession.audio.value)
-            callNotifier.post(notification)
+            val audio = callSession.audio.value
+            callNotifier.post(callNotifier.build(mainCall, nameFor(mainCall), audio))
+            if (waiting != null) {
+                val heads = callNotifier.build(snapshot, nameFor(snapshot), audio)
+                // The lookup took a moment: don't re-post a heads-up for a
+                // waiting call that was answered or declined meanwhile.
+                if (callSession.callWaiting.value != null) {
+                    callNotifier.postWaiting(heads)
+                } else {
+                    callNotifier.cancelWaiting()
+                }
+            }
         }
     }
+
+    private suspend fun nameFor(call: CallSnapshot): String =
+        callerIdentityResolver.resolve(call.number).displayName
+            ?: call.callerDisplayName
+            ?: call.number.ifBlank { "Unknown" }
 
     /**
      * A call another app started on a dual-SIM phone set to "ask every time"

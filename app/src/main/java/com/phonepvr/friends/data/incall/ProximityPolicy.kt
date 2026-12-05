@@ -32,12 +32,25 @@ object ProximityPolicy {
         RELEASE_NOW,
     }
 
-    fun decide(call: CallSnapshot?, route: CallAudioRoute, enabled: Boolean): Action {
+    /**
+     * [ongoing] is the call the user is still talking on while a second one
+     * rings ([CallLineup.ongoing]). The ringing call is on screen, but the
+     * phone is still at the ear, so the screen stays dark like the stock
+     * dialer: otherwise a cheek could hit "End & answer".
+     */
+    fun decide(
+        call: CallSnapshot?,
+        route: CallAudioRoute,
+        enabled: Boolean,
+        ongoing: CallSnapshot? = null,
+    ): Action {
         if (!enabled) return Action.RELEASE_NOW
-        val screenOnImmediately = route != CallAudioRoute.EARPIECE || call?.isVideo == true
+        val screenOnImmediately = route != CallAudioRoute.EARPIECE ||
+            call?.isVideo == true || ongoing?.isVideo == true
         return when {
             screenOnImmediately -> Action.RELEASE_NOW
             call != null && call.isOffHook() -> Action.HOLD
+            ongoing != null && ongoing.isOffHook() -> Action.HOLD
             else -> Action.RELEASE_WHEN_CLEAR
         }
     }

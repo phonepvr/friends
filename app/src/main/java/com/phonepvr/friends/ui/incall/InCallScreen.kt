@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhoneInTalk
+import androidx.compose.material.icons.filled.PhonePaused
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SwapCalls
@@ -75,6 +76,7 @@ import com.phonepvr.friends.data.incall.CallAudioRoute
 import com.phonepvr.friends.data.incall.CallDirection
 import com.phonepvr.friends.data.incall.CallSimpleState
 import com.phonepvr.friends.data.incall.CallSnapshot
+import com.phonepvr.friends.data.incall.CallWaiting
 import com.phonepvr.friends.domain.cadence.CadenceState
 import com.phonepvr.friends.domain.cadence.CadenceStatus
 import com.phonepvr.friends.ui.components.PersonAvatar
@@ -89,6 +91,7 @@ fun InCallScreen(
     canMinimize: Boolean,
     onMinimize: () -> Unit,
     onAccept: () -> Unit,
+    onEndAndAnswer: () -> Unit,
     onReject: () -> Unit,
     onRejectWith: (String) -> Unit,
     onBlockReject: () -> Unit,
@@ -151,7 +154,10 @@ fun InCallScreen(
                 snapshot.state == CallSimpleState.RINGING &&
                     snapshot.direction == CallDirection.INCOMING ->
                     IncomingControls(
+                        callWaiting = state.callWaiting,
+                        ongoingName = state.ongoingName,
                         onAccept = onAccept,
+                        onEndAndAnswer = onEndAndAnswer,
                         onReject = onReject,
                         onRejectWith = onRejectWith,
                         quickReplies = state.quickReplyMessages,
@@ -470,7 +476,10 @@ private fun DurationTicker(connectTimeMillis: Long) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun IncomingControls(
+    callWaiting: CallWaiting?,
+    ongoingName: String?,
     onAccept: () -> Unit,
+    onEndAndAnswer: () -> Unit,
     onReject: () -> Unit,
     onRejectWith: (String) -> Unit,
     quickReplies: List<String>,
@@ -517,11 +526,19 @@ private fun IncomingControls(
     }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (callWaiting != null) {
+            OngoingCallStrip(name = ongoingName ?: "another call")
+            Spacer(Modifier.height(16.dp))
+        }
         // Hint only matters when there are messages to pick; if the user
         // cleared the list we hide the line so it isn't misleading.
         if (quickReplies.isNotEmpty()) {
             Text(
-                text = "Hold Reject to reply with a message",
+                text = if (callWaiting != null) {
+                    "Hold Decline to reply with a message"
+                } else {
+                    "Hold Reject to reply with a message"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 16.dp),
@@ -538,7 +555,7 @@ private fun IncomingControls(
         ) {
             ActionButton(
                 icon = Icons.Filled.CallEnd,
-                label = "Reject",
+                label = if (callWaiting != null) "Decline" else "Reject",
                 containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
                 onClick = onReject,
@@ -549,14 +566,39 @@ private fun IncomingControls(
                 },
                 haptic = ActionHaptic.Reject,
             )
-            ActionButton(
-                icon = Icons.Filled.Call,
-                label = "Accept",
-                containerColor = LocalCallColors.current.accept,
-                contentColor = LocalCallColors.current.onAccept,
-                onClick = onAccept,
-                haptic = ActionHaptic.Confirm,
-            )
+            if (callWaiting == null) {
+                ActionButton(
+                    icon = Icons.Filled.Call,
+                    label = "Accept",
+                    containerColor = LocalCallColors.current.accept,
+                    contentColor = LocalCallColors.current.onAccept,
+                    onClick = onAccept,
+                    haptic = ActionHaptic.Confirm,
+                )
+            } else {
+                // Call waiting, as in the stock dialer. Answering while another
+                // call is in progress makes Telecom put that call on hold; a call
+                // that can't be held (or a second held call) only allows ending it.
+                if (callWaiting.canHoldAndAnswer) {
+                    val alreadyHeld = callWaiting.ongoing.state == CallSimpleState.HOLDING
+                    ActionButton(
+                        icon = Icons.Filled.PhonePaused,
+                        label = if (alreadyHeld) "Answer" else "Hold & answer",
+                        containerColor = LocalCallColors.current.accept,
+                        contentColor = LocalCallColors.current.onAccept,
+                        onClick = onAccept,
+                        haptic = ActionHaptic.Confirm,
+                    )
+                }
+                ActionButton(
+                    icon = Icons.Filled.Call,
+                    label = "End & answer",
+                    containerColor = LocalCallColors.current.accept,
+                    contentColor = LocalCallColors.current.onAccept,
+                    onClick = onEndAndAnswer,
+                    haptic = ActionHaptic.Confirm,
+                )
+            }
         }
         // Tertiary action for nuisance callers: block the number and decline,
         // after a confirmation. Hidden when we can't block (not default dialer,
@@ -730,6 +772,26 @@ private fun OngoingControls(
             contentColor = MaterialTheme.colorScheme.onError,
             onClick = onEnd,
             haptic = ActionHaptic.Reject,
+        )
+    }
+}
+
+/** Call waiting: names the call the user is still on while another rings. */
+@Composable
+private fun OngoingCallStrip(name: String) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = "On call with $name",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
     }
 }

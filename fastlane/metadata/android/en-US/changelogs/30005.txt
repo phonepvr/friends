@@ -1,0 +1,1 @@
+A call that comes in while you are already on one now shows on screen with a call-waiting beep, and you can decline it, hold your call and answer, or end your call and answer.

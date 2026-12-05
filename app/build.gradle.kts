@@ -32,8 +32,8 @@ android {
         // test build from before dev builds got their own id (versionCode up to
         // 21801), and Android only installs a higher versionCode over an installed
         // one. See RELEASING.md.
-        versionCode = 30004
-        versionName = "1.1.5"
+        versionCode = 30005
+        versionName = "1.1.6"
 
         // CI experimentation overrides the literals above via env (APP_VERSION_CODE
         // / APP_VERSION_NAME, derived from github.run_number) so every branch build

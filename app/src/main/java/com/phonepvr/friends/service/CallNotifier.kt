@@ -146,6 +146,20 @@ class CallNotifier @Inject constructor(
 
     fun cancel() {
         manager.cancel(NOTIFICATION_ID)
+        cancelWaiting()
+    }
+
+    /**
+     * Call waiting: the second call's Answer / Decline heads-up. It needs its
+     * own ID: updating the main notification in place (it already shows the
+     * call in progress, with setOnlyAlertOnce) would never pop up.
+     */
+    fun postWaiting(notification: Notification) {
+        runCatching { manager.notify(WAITING_NOTIFICATION_ID, notification) }
+    }
+
+    fun cancelWaiting() {
+        manager.cancel(WAITING_NOTIFICATION_ID)
     }
 
     private fun ensureChannels() {
@@ -223,6 +237,7 @@ class CallNotifier @Inject constructor(
 
     companion object {
         const val NOTIFICATION_ID = 4242
+        private const val WAITING_NOTIFICATION_ID = 4243
         private const val CHANNEL_RINGING = "calls_incoming"
         private const val CHANNEL_ONGOING = "calls_ongoing"
         private const val LEGACY_CHANNEL_ID = "ongoing_call"

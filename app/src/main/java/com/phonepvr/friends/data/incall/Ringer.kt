@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
@@ -31,6 +32,7 @@ class Ringer @Inject constructor(
 
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
+    private var waitingTone: ToneGenerator? = null
 
     /**
      * Persists across snapshot republishes within a single incoming-call
@@ -54,7 +56,10 @@ class Ringer @Inject constructor(
      */
     @Synchronized
     fun start(callerNumber: String? = null) {
-        if (silenced || player != null) return
+        if (silenced || player != null || vibrator != null) return
+        // The call in progress just ended while a second one rang: swap the
+        // call-waiting beep for the full ringtone.
+        stopWaitingTone()
         val audioManager =
             context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val mode = audioManager.ringerMode
@@ -82,6 +87,25 @@ class Ringer @Inject constructor(
      * IN_CALL_SERVICE_RINGING the framework routes that straight back into
      * onSilenceRinger(), which calls us — so doing it here would recurse.
      */
+    /**
+     * Call waiting: a second call rings while the user is on another. Plays
+     * the network-standard call-waiting beep in the earpiece (voice-call
+     * stream) instead of the ringtone, with no vibration — what the stock
+     * dialer does. With IN_CALL_SERVICE_RINGING declared, the platform leaves
+     * this tone to us too. The tone repeats on its own until [stop].
+     */
+    @Synchronized
+    fun startCallWaitingTone() {
+        if (silenced || waitingTone != null) return
+        // A ringtone still playing (e.g. first call answered elsewhere) gives way.
+        stopRinging()
+        runCatching {
+            waitingTone = ToneGenerator(AudioManager.STREAM_VOICE_CALL, WAITING_TONE_VOLUME).also {
+                it.startTone(ToneGenerator.TONE_SUP_CALL_WAITING)
+            }
+        }
+    }
+
     @Synchronized
     fun silence() {
         stopInternal()
@@ -96,6 +120,19 @@ class Ringer @Inject constructor(
     }
 
     private fun stopInternal() {
+        stopRinging()
+        stopWaitingTone()
+    }
+
+    private fun stopWaitingTone() {
+        runCatching {
+            waitingTone?.stopTone()
+            waitingTone?.release()
+        }
+        waitingTone = null
+    }
+
+    private fun stopRinging() {
         runCatching {
             player?.stop()
             player?.release()
@@ -173,5 +210,10 @@ class Ringer @Inject constructor(
             v.vibrate(effect)
             vibrator = v
         }
+    }
+
+    private companion object {
+        /** ToneGenerator volume, 0–100. Matches AOSP Telecom's in-call tones. */
+        const val WAITING_TONE_VOLUME = 80
     }
 }

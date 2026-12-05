@@ -61,6 +61,30 @@ class ProximityPolicyTest {
     }
 
     @Test
+    fun secondCallRingingDuringALiveCall_keepsTheScreenDarkAtTheEar() {
+        // Call waiting: the ringing call is on screen, but the user is still
+        // talking on the first one. A cheek must not reach "End & answer".
+        val ringing = call(CallSimpleState.RINGING, CallDirection.INCOMING)
+        assertEquals(
+            Action.HOLD,
+            ProximityPolicy.decide(ringing, CallAudioRoute.EARPIECE, true, ongoing = call(CallSimpleState.ACTIVE)),
+        )
+        assertEquals(
+            Action.HOLD,
+            ProximityPolicy.decide(ringing, CallAudioRoute.EARPIECE, true, ongoing = call(CallSimpleState.HOLDING)),
+        )
+    }
+
+    @Test
+    fun secondCallRingingOnSpeaker_lightsTheScreenAtOnce() {
+        val ringing = call(CallSimpleState.RINGING, CallDirection.INCOMING)
+        assertEquals(
+            Action.RELEASE_NOW,
+            ProximityPolicy.decide(ringing, CallAudioRoute.SPEAKER, true, ongoing = call(CallSimpleState.ACTIVE)),
+        )
+    }
+
+    @Test
     fun audioAwayFromTheEarpiece_lightsTheScreenAtOnce() {
         val active = call(CallSimpleState.ACTIVE)
         assertEquals(Action.RELEASE_NOW, decide(active, route = CallAudioRoute.SPEAKER))

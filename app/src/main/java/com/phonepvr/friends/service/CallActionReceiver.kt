@@ -24,7 +24,7 @@ class CallActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            ACTION_ANSWER -> callSession.accept()
+            ACTION_ANSWER -> callSession.answerFromNotification()
             ACTION_DECLINE -> callSession.reject()
             ACTION_HANGUP -> callSession.end()
             ACTION_TOGGLE_AUDIO -> callSession.cycleAudioRoute()

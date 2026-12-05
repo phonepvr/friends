@@ -14,6 +14,7 @@ import com.phonepvr.friends.data.incall.CallAudioRoute
 import com.phonepvr.friends.data.incall.CallSession
 import com.phonepvr.friends.data.incall.CallSimpleState
 import com.phonepvr.friends.data.incall.CallSnapshot
+import com.phonepvr.friends.data.incall.CallWaiting
 import com.phonepvr.friends.data.incall.CallerIdentityResolver
 import com.phonepvr.friends.data.incall.ProximityScreenLock
 import com.phonepvr.friends.data.incall.Ringer
@@ -68,6 +69,10 @@ data class InCallUiState(
     val heldSnapshot: CallSnapshot? = null,
     /** Best-effort display name for the held call. */
     val heldName: String? = null,
+    /** Call waiting: the call in progress while [snapshot] rings. */
+    val callWaiting: CallWaiting? = null,
+    /** Address-book name (or number) for [callWaiting]'s call in progress. */
+    val ongoingName: String? = null,
     val callEnded: Boolean = false,
     /**
      * Whether to offer "Block & reject" on the incoming screen: we can block
@@ -106,8 +111,9 @@ class InCallViewModel @Inject constructor(
             callSession.snapshot,
             callSession.audio,
             settingsRepository.settings.map { it.proximityScreenOff },
-        ) { status, call, audio, enabled ->
-            proximityTestLine(status, call, audio.route, enabled)
+            callSession.callWaiting,
+        ) { status, call, audio, enabled, waiting ->
+            proximityTestLine(status, call, audio.route, enabled, waiting?.ongoing)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     } else {
         MutableStateFlow(null)
@@ -165,6 +171,31 @@ class InCallViewModel @Inject constructor(
         }
     }
 
+    // Call waiting: name the call in progress ("On call with …") from the
+    // address book, like the main caller. Resolved only when its number changes.
+    private val waitingWithName: Flow<Pair<CallWaiting?, String?>> =
+        callSession.callWaiting
+            .map { it?.ongoing?.number.orEmpty() }
+            .distinctUntilChanged()
+            .map { number ->
+                if (number.isBlank()) null else callerIdentityResolver.resolve(number).displayName
+            }
+            .combine(callSession.callWaiting) { name, waiting ->
+                waiting to (name ?: waiting?.ongoing?.callerDisplayName
+                    ?: waiting?.ongoing?.number?.takeIf { it.isNotBlank() })
+            }
+
+    private data class OtherCalls(
+        val held: CallSnapshot?,
+        val waiting: CallWaiting?,
+        val ongoingName: String?,
+    )
+
+    private val otherCalls: Flow<OtherCalls> =
+        combine(callSession.heldSnapshot, waitingWithName) { held, (waiting, name) ->
+            OtherCalls(held, waiting, name)
+        }
+
     // Pre-merge bonded inputs + persisted UI prefs so the main combine
     // stays at ≤5 typed args.
     private data class Aux(
@@ -184,8 +215,9 @@ class InCallViewModel @Inject constructor(
         callSession.audio,
         aux,
         callerIdentity,
-        callSession.heldSnapshot,
-    ) { snapshot, audio, bonded, identity, held ->
+        otherCalls,
+    ) { snapshot, audio, bonded, identity, others ->
+        val held = others.held
         val bondedPerson = bonded.person?.takeIf { !it.isArchived }?.let { p ->
             val lastContactDate = bonded.lastContactMs?.let { ms ->
                 Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -217,6 +249,8 @@ class InCallViewModel @Inject constructor(
             callerPhotoUri = identity.photoUri,
             heldSnapshot = held,
             heldName = held?.callerDisplayName ?: held?.number?.takeIf { it.isNotBlank() },
+            callWaiting = others.waiting,
+            ongoingName = others.ongoingName,
             callEnded = snapshot == null ||
                 snapshot.state == CallSimpleState.DISCONNECTED,
             canBlockCaller = canBlockNumbers && snapshot?.number?.isNotBlank() == true,
@@ -258,6 +292,7 @@ class InCallViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     fun accept() = callSession.accept()
+    fun endOngoingAndAnswer() = callSession.endOngoingAndAnswer()
     fun reject() = callSession.reject()
     fun rejectWith(message: String) = callSession.rejectWithMessage(message)
     fun end() = callSession.end()

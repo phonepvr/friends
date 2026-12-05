@@ -17,8 +17,9 @@ internal fun proximityTestLine(
     call: CallSnapshot?,
     route: CallAudioRoute,
     enabled: Boolean,
+    ongoing: CallSnapshot? = null,
 ): String {
-    val wanted = ProximityPolicy.decide(call, route, enabled) == ProximityPolicy.Action.HOLD
+    val wanted = ProximityPolicy.decide(call, route, enabled, ongoing) == ProximityPolicy.Action.HOLD
     val detail = when {
         !status.supported -> "this phone reports no proximity sensor"
         status.error != null -> "screen off at ear: FAILED (${status.error})"

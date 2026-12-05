@@ -126,6 +126,7 @@ class InCallActivity : ComponentActivity() {
                         canMinimize = pipSupported(),
                         onMinimize = ::enterPip,
                         onAccept = viewModel::accept,
+                        onEndAndAnswer = viewModel::endOngoingAndAnswer,
                         onReject = viewModel::reject,
                         onRejectWith = viewModel::rejectWith,
                         onBlockReject = viewModel::blockAndReject,

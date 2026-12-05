@@ -69,11 +69,11 @@ data class AudioSnapshot(
  * hold / swap.
  *
  * Multi-call awareness: holds a list of live [android.telecom.Call]s, each
- * paired with its derived [CallSnapshot]. The "primary" call is whichever
- * one the UI should foreground — usually the ACTIVE one, falling back to
- * DIALING / RINGING / HOLDING in priority order. The "held" snapshot is
- * the other call when there are two and one is on hold, so the in-call UI
- * can render the swap surface.
+ * paired with its derived [CallSnapshot]. [CallLineup] decides which one the
+ * UI foregrounds: usually the ACTIVE one, but a second call ringing during
+ * another (call waiting) takes over so it can be answered. The "held"
+ * snapshot is the other call when there are two and one is on hold, so the
+ * in-call UI can render the swap surface.
  */
 @Singleton
 class CallSession @Inject constructor() {
@@ -95,6 +95,25 @@ class CallSession @Inject constructor() {
     private val _heldSnapshot = MutableStateFlow<CallSnapshot?>(null)
     /** The non-primary call, when there are two and one is HOLDING. */
     val heldSnapshot: StateFlow<CallSnapshot?> = _heldSnapshot.asStateFlow()
+
+    private val _callWaiting = MutableStateFlow<CallWaiting?>(null)
+    /**
+     * Call waiting: the call the user is talking on while [snapshot] rings.
+     * Null otherwise. See [CallLineup.waiting].
+     */
+    val callWaiting: StateFlow<CallWaiting?> = _callWaiting.asStateFlow()
+
+    private val _ringAlert = MutableStateFlow(RingAlert.NONE)
+    /** Ringtone, call-waiting beep, or nothing. See [CallLineup.alert]. */
+    val ringAlert: StateFlow<RingAlert> = _ringAlert.asStateFlow()
+
+    /**
+     * "End & answer": the waiting call to answer once the call being ended
+     * has gone. Answering before the old call is gone would make Telecom hold
+     * it instead, so — like the stock dialer — we wait for the disconnect.
+     */
+    @Volatile
+    private var answerAfterEnding: Pair<Call, Call>? = null
 
     private val _audio = MutableStateFlow(
         AudioSnapshot(
@@ -141,42 +160,65 @@ class CallSession @Inject constructor() {
     }
 
     private fun recomputeSnapshots() {
-        if (calls.isEmpty()) {
-            _snapshot.value = null
-            _heldSnapshot.value = null
-            return
-        }
-        // Legs inside a conference are represented by the conference parent,
-        // not shown as separate top-level calls. If everything has a parent
-        // (shouldn't happen — the conference itself is top-level), fall back
-        // to the full list so we never blank the screen mid-call.
-        val topLevel = calls.filter { !it.snapshot.hasParent }.ifEmpty { calls }
-        val sorted = topLevel.sortedBy { primaryPriority(it.snapshot.state) }
-        _snapshot.value = sorted.first().snapshot
-        // The held banner only fires when there's a second call and it's on
-        // hold (the typical "added a call while in another call" shape).
-        _heldSnapshot.value = sorted.drop(1)
-            .firstOrNull { it.snapshot.state == CallSimpleState.HOLDING }
-            ?.snapshot
-    }
-
-    private fun primaryPriority(state: CallSimpleState): Int = when (state) {
-        CallSimpleState.ACTIVE -> 0
-        CallSimpleState.DIALING, CallSimpleState.CONNECTING, CallSimpleState.NEW -> 1
-        CallSimpleState.RINGING -> 2
-        CallSimpleState.HOLDING -> 3
-        CallSimpleState.DISCONNECTED -> 4
+        val lineup = CallLineup.of(calls.map { it.snapshot })
+        _snapshot.value = lineup.primary
+        _heldSnapshot.value = lineup.held
+        _callWaiting.value = lineup.waiting
+        _ringAlert.value = lineup.alert
+        answerOncePreviousCallEnds()
     }
 
     // --- UI actions ---
 
+    /**
+     * Answers the ringing call. During call waiting this is "Hold & answer":
+     * Telecom puts the call in progress on hold itself when another is
+     * answered.
+     */
     fun accept() {
-        callInState(CallSimpleState.RINGING)
-            ?.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
+        ringingCall()?.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
+    }
+
+    /**
+     * The incoming notification's single Answer button. It does what the call
+     * screen would offer: "Hold & answer" when the call in progress can be
+     * held, otherwise "End & answer" — never leave two calls fighting over
+     * the line.
+     */
+    fun answerFromNotification() {
+        val waiting = _callWaiting.value
+        if (waiting != null && !waiting.canHoldAndAnswer) endOngoingAndAnswer() else accept()
+    }
+
+    /**
+     * Call waiting's "End & answer": hangs up the call in progress, then
+     * answers the waiting one as soon as the first has disconnected.
+     */
+    @Synchronized
+    fun endOngoingAndAnswer() {
+        val ongoingId = _callWaiting.value?.ongoing?.callId ?: return accept()
+        val ongoing = calls.firstOrNull { it.snapshot.callId == ongoingId }?.call ?: return accept()
+        val waiting = ringingCall() ?: return
+        answerAfterEnding = ongoing to waiting
+        ongoing.disconnect()
+    }
+
+    private fun answerOncePreviousCallEnds() {
+        val (ending, waiting) = answerAfterEnding ?: return
+        val endingTracked = calls.firstOrNull { it.call === ending }
+        val endingGone = endingTracked == null ||
+            endingTracked.snapshot.state == CallSimpleState.DISCONNECTED
+        if (!endingGone) return
+        answerAfterEnding = null
+        // The waiting caller may have hung up meanwhile.
+        val stillRinging = calls.any {
+            it.call === waiting && it.snapshot.state == CallSimpleState.RINGING
+        }
+        if (stillRinging) waiting.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
     }
 
     fun reject() {
-        callInState(CallSimpleState.RINGING)?.reject(false, null)
+        ringingCall()?.reject(false, null)
     }
 
     /**
@@ -185,7 +227,7 @@ class CallSession @Inject constructor() {
      * delivers the text; Bondwidth itself never touches the network.
      */
     fun rejectWithMessage(message: String) {
-        callInState(CallSimpleState.RINGING)?.reject(true, message)
+        ringingCall()?.reject(true, message)
     }
 
     fun end() {
@@ -293,6 +335,11 @@ class CallSession @Inject constructor() {
         val primaryId = _snapshot.value?.callId ?: return null
         return calls.firstOrNull { it.snapshot.callId == primaryId }?.call
     }
+
+    /** The ringing call on screen; falls back to any ringing call. */
+    private fun ringingCall(): Call? =
+        primaryCall()?.takeIf { _snapshot.value?.state == CallSimpleState.RINGING }
+            ?: callInState(CallSimpleState.RINGING)
 
     private fun callInState(state: CallSimpleState): Call? =
         calls.firstOrNull { it.snapshot.state == state }?.call

@@ -66,6 +66,7 @@ Weeks slip by. You mean to call your grandmother, your old roommate, your best f
 - **Width**, your relationship dashboard: connection health, talk time, and a year in review.
 - A **home-screen widget** for upcoming birthdays and who you haven't spoken to lately.
 - Long-press to select and **remove several bonds at once**.
+- **Import interactions** (messages, meet-ups) from a JSON file you make yourself, for example from a chat export. They are added to existing bonds' timelines and never replace anything; see [the file format](docs/interaction-import.md).
 
 ## Private by design
 

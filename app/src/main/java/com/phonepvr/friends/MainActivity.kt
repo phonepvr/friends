@@ -3,6 +3,7 @@ package com.phonepvr.friends
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -19,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phonepvr.friends.domain.model.ThemeMode
@@ -164,8 +166,29 @@ class MainActivity : FragmentActivity() {
             if (data != null && data.scheme == "content" && isVCardIntent(intent)) {
                 return Routes.importVcard(data.toString())
             }
+            // An interactions file (JSON) opened from a file manager or another
+            // app. It goes to a review screen: nothing is added until the user
+            // taps Add, so another app can't write to the timeline on its own.
+            if (data != null && data.scheme == "content" && isJsonIntent(intent, data)) {
+                return Routes.importInteractions(data.toString())
+            }
+        }
+        // The same file shared to Bondwidth (share sheet, or an automation app
+        // the user set up). Same review screen, same content://-only rule.
+        if (intent.action == Intent.ACTION_SEND) {
+            val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            if (stream != null && stream.scheme == "content" && isJsonIntent(intent, stream)) {
+                return Routes.importInteractions(stream.toString())
+            }
         }
         return null
+    }
+
+    /** True for a JSON file: by mime type, or by a .json name when the type is generic. */
+    private fun isJsonIntent(intent: Intent, uri: Uri): Boolean {
+        val type = intent.type ?: runCatching { contentResolver.getType(uri) }.getOrNull()
+        if (type != null && type.equals(JSON_MIME_TYPE, ignoreCase = true)) return true
+        return uri.toString().lowercase().endsWith(".json")
     }
 
     /**
@@ -191,6 +214,8 @@ class MainActivity : FragmentActivity() {
 
         /** Phone number (String) carried by a missed-call notification tap. */
         const val EXTRA_OPEN_CALL_HISTORY = "com.phonepvr.friends.OPEN_CALL_HISTORY"
+
+        private const val JSON_MIME_TYPE = "application/json"
 
         /** Mime types contacts apps stamp on vCard files. */
         private val VCARD_MIME_TYPES = listOf(

@@ -159,6 +159,23 @@
                 <data android:mimeType="text/vcard" />
                 <data android:mimeType="text/directory" />
             </intent-filter>
+            <!--
+              An interactions file (JSON) opened or shared from another app routes
+              to a review screen; nothing is added until the user taps Add. Same
+              content://-only rule as vCards. Data only ever comes in from a
+              local file: no network is involved.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
         </activity>
 
         <!--

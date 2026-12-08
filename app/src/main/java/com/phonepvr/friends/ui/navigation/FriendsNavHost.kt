@@ -23,6 +23,7 @@ import com.phonepvr.friends.ui.contacts.ContactsBrowserScreen
 import com.phonepvr.friends.ui.contacts.MergeDuplicatesScreen
 import com.phonepvr.friends.ui.contacts.ImportContactsScreen
 import com.phonepvr.friends.ui.contacts.ImportVCardScreen
+import com.phonepvr.friends.ui.interactions.ImportInteractionsScreen
 import com.phonepvr.friends.ui.contacts.SaveNumberScreen
 import com.phonepvr.friends.ui.dialer.CallHistoryScreen
 import com.phonepvr.friends.ui.dialer.DialerScreen
@@ -49,6 +50,8 @@ object Routes {
     const val IMPORT_CONTACTS = "contacts/import"
     const val IMPORT_VCARD = "contacts/import-vcard?uri={uri}"
     const val IMPORT_VCARD_URI_ARG = "uri"
+    const val IMPORT_INTERACTIONS = "interactions/import?uri={uri}"
+    const val IMPORT_INTERACTIONS_URI_ARG = "uri"
     const val CONTACTS_BROWSER = "contacts/browse"
     const val CONTACT_DETAIL = "contacts/detail/{contactId}"
     const val NEW_CONTACT = "contacts/new?number={number}"
@@ -103,6 +106,9 @@ object Routes {
 
     fun importVcard(uri: String): String =
         "contacts/import-vcard?uri=${android.net.Uri.encode(uri)}"
+
+    fun importInteractions(uri: String): String =
+        "interactions/import?uri=${android.net.Uri.encode(uri)}"
 }
 
 @Composable
@@ -247,6 +253,26 @@ fun FriendsNavHost(
                 onDone = {
                     // Pop back if there's a stack; otherwise (app launched
                     // cold straight into this) fall back to the people list.
+                    if (!navController.popBackStack()) {
+                        navController.navigate(Routes.PEOPLE_LIST)
+                    }
+                },
+            )
+        }
+        composable(
+            route = Routes.IMPORT_INTERACTIONS,
+            arguments = listOf(
+                navArgument(Routes.IMPORT_INTERACTIONS_URI_ARG) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) {
+            ImportInteractionsScreen(
+                onDone = {
+                    // Opened from another app straight into this screen, there
+                    // is nothing to pop back to: land on the people list.
                     if (!navController.popBackStack()) {
                         navController.navigate(Routes.PEOPLE_LIST)
                     }
@@ -416,7 +442,10 @@ fun FriendsNavHost(
             MergeDuplicatesScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.BACKUP) {
-            BackupScreen(onBack = { navController.popBackStack() })
+            BackupScreen(
+                onBack = { navController.popBackStack() },
+                onImportInteractions = { uri -> navController.navigate(Routes.importInteractions(uri)) },
+            )
         }
         composable(Routes.YEAR_IN_REVIEW) {
             WidthDashboardScreen(

@@ -3,6 +3,7 @@ package com.phonepvr.friends.data.db.dao
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.phonepvr.friends.data.db.entity.TimelineEntryEntity
@@ -60,4 +61,19 @@ interface TimelineDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM timeline_entries WHERE callDedupKey = :key)")
     suspend fun existsByCallDedupKey(key: String): Boolean
+
+    /**
+     * Dedup keys that start with [prefix], e.g. every `import:` key, so an
+     * interaction import can skip what it added before in one query.
+     * ([prefix] must not contain the LIKE wildcards `%` or `_`.)
+     */
+    @Query("SELECT callDedupKey FROM timeline_entries WHERE callDedupKey LIKE :prefix || '%'")
+    suspend fun dedupKeysStartingWith(prefix: String): List<String>
+
+    /**
+     * Inserts new entries, silently skipping any whose dedup key is already
+     * taken (the UNIQUE index). Returns each row's id, or -1 when it was skipped.
+     */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnoringDuplicates(entries: List<TimelineEntryEntity>): List<Long>
 }

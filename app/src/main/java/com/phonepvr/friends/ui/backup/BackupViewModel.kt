@@ -13,6 +13,7 @@ import com.phonepvr.friends.data.backup.BackupCounts
 import com.phonepvr.friends.data.backup.BackupManager
 import com.phonepvr.friends.data.backup.InvalidBackupException
 import com.phonepvr.friends.data.backup.WrongPassphraseException
+import com.phonepvr.friends.data.interactions.InteractionDropFolder
 import com.phonepvr.friends.data.settings.SettingsRepository
 import com.phonepvr.friends.work.cancelAutoBackupWork
 import com.phonepvr.friends.work.scheduleAutoBackupWork
@@ -52,6 +53,16 @@ data class AutoBackupUiState(
     val running: Boolean = false,
 )
 
+/** What the Backup screen shows about the interactions folder. */
+data class InteractionFolderUiState(
+    /** Readable name of the chosen folder, or null when the feature is off. */
+    val folderLabel: String? = null,
+    val lastRunAt: Long? = null,
+    val lastResult: String? = null,
+    /** True while "Import now" is running. */
+    val running: Boolean = false,
+)
+
 data class BackupUiState(
     val busy: Boolean = false,
     /** True while a picked file is encrypted and a passphrase is needed. */
@@ -66,6 +77,7 @@ class BackupViewModel @Inject constructor(
     private val backupManager: BackupManager,
     private val settingsRepository: SettingsRepository,
     private val autoBackupRunner: AutoBackupRunner,
+    private val interactionDropFolder: InteractionDropFolder,
 ) : ViewModel() {
 
     private val autoBackupRunning = MutableStateFlow(false)
@@ -96,8 +108,10 @@ class BackupViewModel @Inject constructor(
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             val taken = runCatching { resolver.takePersistableUriPermission(uri, flags) }.isSuccess
             if (!taken) return@launch
-            val previous = settingsRepository.settings.first().autoBackupFolderUri
-            if (previous != null && previous != uri.toString()) {
+            val current = settingsRepository.settings.first()
+            val previous = current.autoBackupFolderUri
+            // Keep the grant if the interactions folder is the same folder.
+            if (previous != null && previous != uri.toString() && previous != current.interactionImportFolderUri) {
                 runCatching { resolver.releasePersistableUriPermission(Uri.parse(previous), flags) }
             }
             settingsRepository.setAutoBackupFolderUri(uri.toString())
@@ -141,6 +155,66 @@ class BackupViewModel @Inject constructor(
                 autoBackupRunning.value = false
             }
         }
+    }
+
+    private val interactionImportRunning = MutableStateFlow(false)
+
+    val interactionFolder: StateFlow<InteractionFolderUiState> =
+        combine(settingsRepository.settings, interactionImportRunning) { s, running ->
+            InteractionFolderUiState(
+                folderLabel = s.interactionImportFolderUri?.let(::folderLabelOf),
+                lastRunAt = s.interactionImportLastRunAt,
+                lastResult = s.interactionImportLastResult,
+                running = running,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InteractionFolderUiState())
+
+    /**
+     * The user picked a folder to import interaction files from. Read access is
+     * what the import needs; write access lets it rename each file once read so
+     * it isn't read again. Then import whatever is already there.
+     */
+    fun onInteractionFolderPicked(uri: Uri) {
+        viewModelScope.launch {
+            val resolver = context.contentResolver
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            val taken = runCatching { resolver.takePersistableUriPermission(uri, flags) }.isSuccess
+            if (!taken) return@launch
+            val previous = settingsRepository.settings.first().interactionImportFolderUri
+            if (previous != null && previous != uri.toString()) {
+                releaseFolderGrant(previous)
+            }
+            settingsRepository.setInteractionImportFolderUri(uri.toString())
+            importInteractionFolderNow()
+        }
+    }
+
+    /** Turns the folder import off and gives the folder grant back. */
+    fun stopInteractionFolder() {
+        viewModelScope.launch {
+            val current = settingsRepository.settings.first().interactionImportFolderUri ?: return@launch
+            settingsRepository.setInteractionImportFolderUri(null)
+            releaseFolderGrant(current)
+        }
+    }
+
+    fun importInteractionFolderNow() {
+        if (interactionImportRunning.value) return
+        interactionImportRunning.value = true
+        viewModelScope.launch {
+            try {
+                interactionDropFolder.importPending(reportNothingNew = true)
+            } finally {
+                interactionImportRunning.value = false
+            }
+        }
+    }
+
+    private suspend fun releaseFolderGrant(uri: String) {
+        // The backup folder may be the same folder; keep the grant it relies on.
+        if (settingsRepository.settings.first().autoBackupFolderUri == uri) return
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), flags) }
     }
 
     private fun folderLabelOf(uri: String): String = runCatching {

@@ -114,6 +114,16 @@ data class AppSettings(
     val autoBackupLastRunAt: Long? = null,
     /** Why the last scheduled attempt failed; null when it succeeded or hasn't run. */
     val autoBackupLastError: String? = null,
+    /**
+     * Folder whose interaction files are imported (additively) each time the app
+     * opens: a persisted SAF tree URI, or null when off. Device-local like the
+     * backup folder, so it is not part of the backup snapshot either.
+     */
+    val interactionImportFolderUri: String? = null,
+    /** Epoch ms of the last folder import, null if it never ran. */
+    val interactionImportLastRunAt: Long? = null,
+    /** One-line outcome of the last folder import, shown on the Backup screen. */
+    val interactionImportLastResult: String? = null,
 )
 
 /** First-launch defaults for [AppSettings.quickReplyMessages]. */
@@ -171,6 +181,10 @@ class SettingsRepository @Inject constructor(
                     .coerceIn(AutoBackupFiles.MIN_KEEP, AutoBackupFiles.MAX_KEEP),
                 autoBackupLastRunAt = prefs[Keys.AUTO_BACKUP_LAST_RUN]?.takeIf { it > 0L },
                 autoBackupLastError = prefs[Keys.AUTO_BACKUP_LAST_ERROR]?.takeIf { it.isNotBlank() },
+                interactionImportFolderUri = prefs[Keys.INTERACTION_IMPORT_FOLDER]?.takeIf { it.isNotBlank() },
+                interactionImportLastRunAt = prefs[Keys.INTERACTION_IMPORT_LAST_RUN]?.takeIf { it > 0L },
+                interactionImportLastResult = prefs[Keys.INTERACTION_IMPORT_LAST_RESULT]
+                    ?.takeIf { it.isNotBlank() },
                 // Stored as newline-joined to keep ordering. Absent → defaults;
                 // explicit empty stored value → empty (user cleared the list,
                 // intentionally hiding the long-press chip).
@@ -234,6 +248,26 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { prefs ->
             prefs[Keys.AUTO_BACKUP_LAST_RUN] = atMillis
             if (error == null) prefs.remove(Keys.AUTO_BACKUP_LAST_ERROR) else prefs[Keys.AUTO_BACKUP_LAST_ERROR] = error
+        }
+    }
+
+    suspend fun setInteractionImportFolderUri(uri: String?) {
+        dataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) {
+                prefs.remove(Keys.INTERACTION_IMPORT_FOLDER)
+                prefs.remove(Keys.INTERACTION_IMPORT_LAST_RUN)
+                prefs.remove(Keys.INTERACTION_IMPORT_LAST_RESULT)
+            } else {
+                prefs[Keys.INTERACTION_IMPORT_FOLDER] = uri
+            }
+        }
+    }
+
+    /** Records the outcome of a folder import, as a line to show the user. */
+    suspend fun recordInteractionImport(atMillis: Long, result: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.INTERACTION_IMPORT_LAST_RUN] = atMillis
+            prefs[Keys.INTERACTION_IMPORT_LAST_RESULT] = result
         }
     }
 
@@ -409,6 +443,9 @@ class SettingsRepository @Inject constructor(
         val AUTO_BACKUP_KEEP = intPreferencesKey("auto_backup_keep")
         val AUTO_BACKUP_LAST_RUN = longPreferencesKey("auto_backup_last_run_at")
         val AUTO_BACKUP_LAST_ERROR = stringPreferencesKey("auto_backup_last_error")
+        val INTERACTION_IMPORT_FOLDER = stringPreferencesKey("interaction_import_folder_uri")
+        val INTERACTION_IMPORT_LAST_RUN = longPreferencesKey("interaction_import_last_run_at")
+        val INTERACTION_IMPORT_LAST_RESULT = stringPreferencesKey("interaction_import_last_result")
     }
 
     private object Snapshot {

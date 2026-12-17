@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.phonepvr.friends.data.contacts.BondContactMatcher
 import com.phonepvr.friends.data.contacts.BondContactReconciler
 import com.phonepvr.friends.data.contacts.BondIndex
+import com.phonepvr.friends.data.contacts.ContactSearch
 import com.phonepvr.friends.data.contacts.ContactsReader
 import com.phonepvr.friends.data.db.dao.PersonDao
 import com.phonepvr.friends.data.repository.PeopleRepository
@@ -112,19 +113,14 @@ class LinkContactViewModel @Inject constructor(
     }
 
     private fun publish(query: String, bondName: String) {
-        val trimmed = query.trim()
-        val lower = trimmed.lowercase()
-        val digits = trimmed.filter { it.isDigit() }
-        val shown = if (trimmed.isEmpty()) {
-            all
-        } else {
-            // The list only carries each contact's first number, so a number search
-            // matches that one; names are matched in full.
-            all.filter { c ->
-                c.displayName.lowercase().contains(lower) ||
-                    (digits.isNotEmpty() && c.number?.filter { it.isDigit() }?.contains(digits) == true)
-            }
-        }
+        // The list only carries each contact's first number, so a number search
+        // matches that one.
+        val shown = ContactSearch.search(
+            items = all,
+            query = query,
+            displayName = { it.displayName },
+            phoneNumbers = { listOfNotNull(it.number) },
+        )
         _state.value = _state.value.copy(
             loading = false,
             query = query,

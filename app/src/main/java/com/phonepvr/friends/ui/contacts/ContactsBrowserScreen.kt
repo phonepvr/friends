@@ -245,9 +245,15 @@ internal fun ContactList(
         } else {
             // Group the already name-sorted list into A · B · C … sections.
             // groupBy preserves encounter order, so sections come out
-            // alphabetically without a re-sort.
-            val grouped = remember(state.filtered) {
-                state.filtered.groupBy { sectionLetter(it.displayName) }
+            // alphabetically without a re-sort. Search results are ranked (name
+            // matches first), not alphabetical, so they show as one list.
+            val searching = state.query.isNotBlank()
+            val grouped = remember(state.filtered, searching) {
+                if (searching) {
+                    mapOf("" to state.filtered)
+                } else {
+                    state.filtered.groupBy { sectionLetter(it.displayName) }
+                }
             }
             // Room below the last contact so it scrolls clear of the
             // new-contact button.
@@ -256,8 +262,10 @@ internal fun ContactList(
                 contentPadding = PaddingValues(bottom = FabClearance),
             ) {
                 grouped.forEach { (letter, contacts) ->
-                    stickyHeader(key = "header_$letter") {
-                        SectionHeader(letter)
+                    if (!searching) {
+                        stickyHeader(key = "header_$letter") {
+                            SectionHeader(letter)
+                        }
                     }
                     items(
                         items = contacts,

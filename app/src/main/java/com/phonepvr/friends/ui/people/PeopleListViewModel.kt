@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phonepvr.friends.data.contacts.BondContactReconciler
+import com.phonepvr.friends.data.contacts.ContactSearch
 import com.phonepvr.friends.data.db.relation.PersonWithDetails
 import com.phonepvr.friends.data.repository.PeopleRepository
 import com.phonepvr.friends.data.repository.TimelineRepository
@@ -122,7 +123,8 @@ class PeopleListViewModel @Inject constructor(
             val filtered = if (query.isBlank()) {
                 people
             } else {
-                people.filter { it.person.displayName.contains(query, ignoreCase = true) }
+                // Same word-by-word rules as the contact searches; bonds only have a name.
+                people.filter { ContactSearch.matches(query, it.person.displayName, emptyList(), null) }
             }
             filtered.map { detail ->
                 val lastMs = lastContactByPerson[detail.person.id]?.takeIf { it > 0L }

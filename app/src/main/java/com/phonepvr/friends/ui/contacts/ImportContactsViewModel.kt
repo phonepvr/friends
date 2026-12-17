@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.phonepvr.friends.data.calllog.CallLogReader
 import com.phonepvr.friends.data.contacts.BondIndex
 import com.phonepvr.friends.data.contacts.ContactDate
+import com.phonepvr.friends.data.contacts.ContactSearch
 import com.phonepvr.friends.data.contacts.ContactsReader
 import com.phonepvr.friends.data.contacts.DeviceContact
 import com.phonepvr.friends.data.db.dao.PersonDao
@@ -120,19 +121,13 @@ class ImportContactsViewModel @Inject constructor(
         _state.value = _state.value.copy(selectedIds = selected)
     }
 
-    private fun filter(contacts: List<DeviceContact>, query: String): List<DeviceContact> {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return contacts
-        val lowerName = trimmed.lowercase()
-        val digits = trimmed.filter { it.isDigit() }
-        return contacts.filter { contact ->
-            if (contact.displayName.lowercase().contains(lowerName)) return@filter true
-            if (digits.isEmpty()) return@filter false
-            contact.phoneNumbers.any { phone ->
-                phone.filter { it.isDigit() }.contains(digits)
-            }
-        }
-    }
+    private fun filter(contacts: List<DeviceContact>, query: String): List<DeviceContact> =
+        ContactSearch.search(
+            items = contacts,
+            query = query,
+            displayName = { it.displayName },
+            phoneNumbers = { it.phoneNumbers },
+        )
 
     fun importSelected(onDone: () -> Unit) {
         val ids = _state.value.selectedIds - _state.value.bondedContactIds

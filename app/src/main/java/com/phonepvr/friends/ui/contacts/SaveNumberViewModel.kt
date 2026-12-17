@@ -3,6 +3,7 @@ package com.phonepvr.friends.ui.contacts
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.phonepvr.friends.data.contacts.ContactSearch
 import com.phonepvr.friends.data.contacts.DeviceContact
 import com.phonepvr.friends.data.contacts.SystemContactsRepository
 import com.phonepvr.friends.ui.navigation.Routes
@@ -61,15 +62,11 @@ class SaveNumberViewModel @Inject constructor(
         query.value = value
     }
 
-    private fun filter(contacts: List<DeviceContact>, query: String): List<DeviceContact> {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return contacts
-        val lower = trimmed.lowercase()
-        val digits = trimmed.filter { it.isDigit() }
-        return contacts.filter { c ->
-            if (c.displayName.lowercase().contains(lower)) return@filter true
-            if (digits.isEmpty()) return@filter false
-            c.phoneNumbers.any { it.filter(Char::isDigit).contains(digits) }
-        }
-    }
+    private fun filter(contacts: List<DeviceContact>, query: String): List<DeviceContact> =
+        ContactSearch.search(
+            items = contacts,
+            query = query,
+            displayName = { it.displayName },
+            phoneNumbers = { it.phoneNumbers },
+        )
 }

@@ -195,4 +195,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.robolectric)
+    // Compose UI tests on the JVM. Test-only, so neither APK changes. The empty
+    // activity createComposeRule() launches is registered by each test with
+    // Robolectric, rather than shipping ui-test-manifest in debug builds.
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
 }

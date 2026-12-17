@@ -61,6 +61,10 @@ sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqlit
 # Test-only: runs the real Application and Activities on the JVM, so startup can be
 # checked in CI without a device. Never part of the shipped app.
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+# Test-only: renders Compose UI on the JVM (via Robolectric) so layout bugs such
+# as a FAB covering a list's last row can be caught in CI. Versions come from the
+# Compose BOM. Never part of the shipped app.
+androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -15,10 +15,23 @@ automatically, and the app shows who is getting overdue. It ships on F-Droid as
      `./gradlew testDebugUnitTest assembleDebug assembleRelease`, which is what
      CI runs.
 3. Write a QA plan and test it by hand. Confirm everything works.
-4. Open the PR in `phonepvr/friends` (`gh pr create --repo phonepvr/friends`)
-   and merge it to `main`. Only then move on to the next task.
-5. Start each new task from the latest `main`
-   (`git checkout main && git pull`, then create a new branch).
+4. Open the PR in `phonepvr/friends` and merge it into the current release
+   branch (see below), not `main`:
+   `gh pr create --repo phonepvr/friends --base release/1.1.7`.
+   Only then move on to the next task.
+5. Start each new task from the latest release branch
+   (`git checkout release/1.1.7 && git pull`, then create a new branch).
+
+### Release branches
+
+Fixes for the next version collect on `release/X.Y.Z` (currently
+`release/1.1.7`), cut from `main`. Each fix still gets its own branch and PR,
+based on the release branch. To ship: one PR on the release branch bumps the
+version and adds the changelog, then the release branch merges into `main`
+with a merge commit (not squash), so each fix keeps its own commit. Tag
+`vX.Y.Z` on `main` after that. If anything else lands on `main` meanwhile,
+merge `main` into the release branch. When the release ships, cut the next
+`release/X.Y.Z` from `main` and update the branch name in this file.
 
 ### Repo
 

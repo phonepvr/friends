@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phonepvr.friends.domain.cadence.CadenceState
 import com.phonepvr.friends.domain.cadence.CadenceStatus
 import com.phonepvr.friends.domain.quotes.Quote
+import com.phonepvr.friends.ui.components.FabClearance
 import com.phonepvr.friends.ui.components.PersonAvatar
 import com.phonepvr.friends.ui.tooltips.CoachMarkBanner
 import com.phonepvr.friends.ui.tooltips.Tooltips
@@ -191,55 +192,86 @@ fun PeopleListScreen(
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
             )
-            // Adaptive column count: 2 on phones, more on wider tablets /
-            // foldables / landscape, derived from the current window width.
-            // Re-flows on rotation via LocalConfiguration. Never below 2 so
-            // small screens are unchanged.
-            val gridColumns = maxOf(2, LocalConfiguration.current.screenWidthDp / 180)
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(gridColumns),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                todayQuote?.let { quote ->
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        QuoteCard(quote = quote, onShuffle = viewModel::shuffleQuote)
-                    }
-                }
-                if (Tooltips.WIDGET !in dismissedTooltips) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        CoachMarkBanner(
-                            tipId = Tooltips.WIDGET,
-                            text = "Long-press your home screen to drop a Bondwidth widget — " +
-                                "upcoming events and check-ins at a glance.",
-                            dismissed = dismissedTooltips,
-                            onDismiss = viewModel::dismissTooltip,
-                        )
-                    }
-                }
-                if (people.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        EmptyState()
-                    }
-                } else {
-                    items(people, key = { it.person.person.id }) { item ->
-                        val id = item.person.person.id
-                        PersonCard(
-                            item = item,
-                            selected = id in selection.ids,
-                            // In selection mode a tap adds or drops the bond.
-                            onClick = {
-                                if (selection.active) viewModel.toggleSelection(id) else onOpenPerson(id)
-                            },
-                            onLongPress = {
-                                haptics.perform(Haptic.LongPress)
-                                viewModel.toggleSelection(id)
-                            },
-                        )
-                    }
-                }
+            BondsGrid(
+                people = people,
+                todayQuote = todayQuote,
+                dismissedTooltips = dismissedTooltips,
+                selectedIds = selection.ids,
+                onShuffleQuote = viewModel::shuffleQuote,
+                onDismissTooltip = viewModel::dismissTooltip,
+                // In selection mode a tap adds or drops the bond.
+                onClickPerson = { id ->
+                    if (selection.active) viewModel.toggleSelection(id) else onOpenPerson(id)
+                },
+                onLongPressPerson = { id ->
+                    haptics.perform(Haptic.LongPress)
+                    viewModel.toggleSelection(id)
+                },
+            )
+        }
+    }
+}
+
+/** The Bonds grid: today's quote, the widget tip, then one card per bond. */
+@Composable
+internal fun BondsGrid(
+    people: List<PersonListItem>,
+    todayQuote: Quote?,
+    dismissedTooltips: Set<String>,
+    selectedIds: Set<Long>,
+    onShuffleQuote: () -> Unit,
+    onDismissTooltip: (String) -> Unit,
+    onClickPerson: (Long) -> Unit,
+    onLongPressPerson: (Long) -> Unit,
+) {
+    // Adaptive column count: 2 on phones, more on wider tablets /
+    // foldables / landscape, derived from the current window width.
+    // Re-flows on rotation via LocalConfiguration. Never below 2 so
+    // small screens are unchanged.
+    val gridColumns = maxOf(2, LocalConfiguration.current.screenWidthDp / 180)
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(gridColumns),
+        modifier = Modifier.fillMaxSize(),
+        // Extra room at the bottom so the last card scrolls clear of the
+        // add-bond button.
+        contentPadding = PaddingValues(
+            start = 12.dp,
+            top = 8.dp,
+            end = 12.dp,
+            bottom = FabClearance,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        todayQuote?.let { quote ->
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                QuoteCard(quote = quote, onShuffle = onShuffleQuote)
+            }
+        }
+        if (Tooltips.WIDGET !in dismissedTooltips) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                CoachMarkBanner(
+                    tipId = Tooltips.WIDGET,
+                    text = "Long-press your home screen to drop a Bondwidth widget — " +
+                        "upcoming events and check-ins at a glance.",
+                    dismissed = dismissedTooltips,
+                    onDismiss = onDismissTooltip,
+                )
+            }
+        }
+        if (people.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                EmptyState()
+            }
+        } else {
+            items(people, key = { it.person.person.id }) { item ->
+                val id = item.person.person.id
+                PersonCard(
+                    item = item,
+                    selected = id in selectedIds,
+                    onClick = { onClickPerson(id) },
+                    onLongPress = { onLongPressPerson(id) },
+                )
             }
         }
     }

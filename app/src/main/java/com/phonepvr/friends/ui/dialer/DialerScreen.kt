@@ -81,6 +81,7 @@ import com.phonepvr.friends.data.db.entity.FavouriteContactEntity
 import com.phonepvr.friends.data.dialer.CallPlacer
 import com.phonepvr.friends.domain.model.CallType
 import com.phonepvr.friends.ui.components.CallTypeBadge
+import com.phonepvr.friends.ui.components.FabClearance
 import com.phonepvr.friends.ui.components.Haptic
 import com.phonepvr.friends.ui.components.PersonAvatar
 import com.phonepvr.friends.ui.components.rememberHaptics
@@ -481,7 +482,7 @@ private fun ContactSearchResult.toRecentEntry(): RecentEntry = RecentEntry(
 )
 
 @Composable
-private fun RecentsContent(
+internal fun RecentsContent(
     state: DialerUiState,
     onCallEntry: (RecentEntry) -> Unit,
     onOpenHistory: (String) -> Unit,
@@ -501,7 +502,11 @@ private fun RecentsContent(
         EmptyArea(message = state.filter.emptyMessage)
         return
     }
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    // Room below the last call so it scrolls clear of the dialpad button.
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = FabClearance),
+    ) {
         if (showFavourites) {
             item(key = "__favourites_strip", contentType = "favourites") {
                 FavouritesStrip(
@@ -556,7 +561,7 @@ private fun DialerSearchBar(query: String, onQueryChange: (String) -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ContactSearchResults(
+internal fun ContactSearchResults(
     results: List<ContactSearchResult>,
     onCallResult: (ContactSearchResult) -> Unit,
     onOpenContact: (Long) -> Unit,
@@ -566,7 +571,12 @@ private fun ContactSearchResults(
         EmptyArea(message = "No matching contacts.")
         return
     }
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
+    // Room below the last result so its call button scrolls clear of the
+    // dialpad button instead of sitting underneath it.
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = FabClearance),
+    ) {
         items(items = results, key = { it.contactId }, contentType = { "search" }) { r ->
             Row(
                 modifier = Modifier

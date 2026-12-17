@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phonepvr.friends.ui.components.FabClearance
 import com.phonepvr.friends.ui.components.PersonAvatar
 import com.phonepvr.friends.ui.permissions.PermissionRationaleSheet
 import kotlin.math.roundToInt
@@ -158,7 +160,7 @@ fun ContactsBrowserScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ContactList(
+internal fun ContactList(
     state: ContactsBrowserUiState,
     onQueryChange: (String) -> Unit,
     onFilterChange: (ContactsFilterMode) -> Unit,
@@ -247,7 +249,12 @@ private fun ContactList(
             val grouped = remember(state.filtered) {
                 state.filtered.groupBy { sectionLetter(it.displayName) }
             }
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
+            // Room below the last contact so it scrolls clear of the
+            // new-contact button.
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = FabClearance),
+            ) {
                 grouped.forEach { (letter, contacts) ->
                     stickyHeader(key = "header_$letter") {
                         SectionHeader(letter)

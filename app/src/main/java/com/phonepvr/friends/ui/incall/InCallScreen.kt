@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.AddIcCall
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
@@ -94,6 +95,7 @@ fun InCallScreen(
     onEndAndAnswer: () -> Unit,
     onReject: () -> Unit,
     onRejectWith: (String) -> Unit,
+    onWriteOwnReply: () -> Unit,
     onBlockReject: () -> Unit,
     onEnd: () -> Unit,
     onToggleMute: () -> Unit,
@@ -160,6 +162,7 @@ fun InCallScreen(
                         onEndAndAnswer = onEndAndAnswer,
                         onReject = onReject,
                         onRejectWith = onRejectWith,
+                        onWriteOwnReply = onWriteOwnReply,
                         quickReplies = state.quickReplyMessages,
                         canBlock = state.canBlockCaller,
                         onBlockReject = onBlockReject,
@@ -482,6 +485,7 @@ private fun IncomingControls(
     onEndAndAnswer: () -> Unit,
     onReject: () -> Unit,
     onRejectWith: (String) -> Unit,
+    onWriteOwnReply: () -> Unit,
     quickReplies: List<String>,
     canBlock: Boolean,
     onBlockReject: () -> Unit,
@@ -521,6 +525,10 @@ private fun IncomingControls(
                 showQuickReplies = false
                 onRejectWith(msg)
             },
+            onWriteOwn = {
+                showQuickReplies = false
+                onWriteOwnReply()
+            },
             onDismiss = { showQuickReplies = false },
         )
     }
@@ -530,22 +538,18 @@ private fun IncomingControls(
             OngoingCallStrip(name = ongoingName ?: "another call")
             Spacer(Modifier.height(16.dp))
         }
-        // Hint only matters when there are messages to pick; if the user
-        // cleared the list we hide the line so it isn't misleading.
-        if (quickReplies.isNotEmpty()) {
-            Text(
-                text = if (callWaiting != null) {
-                    "Hold Decline to reply with a message"
-                } else {
-                    "Hold Reject to reply with a message"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 16.dp),
-            )
-        } else {
-            Spacer(Modifier.height(16.dp))
-        }
+        // Always shown: even with no saved replies the sheet offers
+        // "Write your own…".
+        Text(
+            text = if (callWaiting != null) {
+                "Hold Decline to reply with a message"
+            } else {
+                "Hold Reject to reply with a message"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 16.dp),
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -559,11 +563,7 @@ private fun IncomingControls(
                 containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
                 onClick = onReject,
-                onLongClick = if (quickReplies.isNotEmpty()) {
-                    { showQuickReplies = true }
-                } else {
-                    null
-                },
+                onLongClick = { showQuickReplies = true },
                 haptic = ActionHaptic.Reject,
             )
             if (callWaiting == null) {
@@ -623,6 +623,7 @@ private fun IncomingControls(
 private fun QuickReplySheet(
     messages: List<String>,
     onPick: (String) -> Unit,
+    onWriteOwn: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -648,6 +649,22 @@ private fun QuickReplySheet(
                     Spacer(Modifier.width(16.dp))
                     Text(text = msg, style = MaterialTheme.typography.bodyLarge)
                 }
+            }
+            // Last, so the one-tap presets keep their places.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickableRow(onWriteOwn)
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Edit,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(16.dp))
+                Text(text = "Write your own…", style = MaterialTheme.typography.bodyLarge)
             }
         }
     }

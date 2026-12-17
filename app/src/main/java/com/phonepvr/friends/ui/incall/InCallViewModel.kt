@@ -31,12 +31,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import com.phonepvr.friends.domain.quickreply.CustomReply
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -265,7 +268,13 @@ class InCallViewModel @Inject constructor(
         // transition stays cosmetic.
         if (current.callEnded) {
             current.copy(
-                callerName = current.callerName ?: previous.callerName,
+                // The number too, for callers not in contacts: an unsent
+                // "Write your own…" reply keeps this screen up well past the
+                // 800 ms, and "Unknown" would hide who the text is for.
+                callerName = current.callerName
+                    ?: previous.callerName
+                    ?: previous.snapshot?.callerDisplayName
+                    ?: previous.snapshot?.number?.takeIf { it.isNotBlank() },
                 callerPhotoUri = current.callerPhotoUri ?: previous.callerPhotoUri,
                 bondedPerson = current.bondedPerson ?: previous.bondedPerson,
             )
@@ -294,7 +303,57 @@ class InCallViewModel @Inject constructor(
     fun accept() = callSession.accept()
     fun endOngoingAndAnswer() = callSession.endOngoingAndAnswer()
     fun reject() = callSession.reject()
-    fun rejectWith(message: String) = callSession.rejectWithMessage(message)
+    fun rejectWith(message: String) {
+        callSession.rejectWithMessage(message)
+    }
+
+    private val _customReply = MutableStateFlow<CustomReply>(CustomReply.Closed)
+
+    /** "Write your own…" from the decline sheet; see [CustomReply]. */
+    val customReply: StateFlow<CustomReply> = _customReply.asStateFlow()
+    private var customReplyWatch: Job? = null
+
+    /**
+     * Opens a blank reply for the ringing call. The ringtone stops so the
+     * user can think, but the call keeps ringing: rejecting it is what
+     * sends the text, so it has to still be there when they tap Send.
+     */
+    fun startCustomReply() {
+        val snap = state.value.snapshot ?: return
+        if (snap.state != CallSimpleState.RINGING) return
+        ringer.silence()
+        _customReply.value = CustomReply.start(callId = snap.callId, number = snap.number)
+        customReplyWatch?.cancel()
+        customReplyWatch = viewModelScope.launch {
+            state.collect { s ->
+                val writing = _customReply.value as? CustomReply.Writing ?: return@collect
+                val ringingSnap = s.snapshot
+                val stillRinging = ringingSnap != null &&
+                    ringingSnap.callId == writing.callId &&
+                    ringingSnap.state == CallSimpleState.RINGING
+                if (!stillRinging) _customReply.value = writing.afterCallStoppedRinging()
+            }
+        }
+    }
+
+    fun updateCustomReply(text: String) {
+        val writing = _customReply.value as? CustomReply.Writing ?: return
+        _customReply.value = writing.copy(text = text)
+    }
+
+    fun sendCustomReply() {
+        val writing = _customReply.value as? CustomReply.Writing ?: return
+        if (!writing.canSend) return
+        val sent = callSession.rejectWithMessage(writing.text.trim(), callId = writing.callId)
+        _customReply.value = if (sent) CustomReply.Closed else writing.afterCallStoppedRinging()
+        if (sent) customReplyWatch?.cancel()
+    }
+
+    /** Back out of the reply. A call that is still ringing stays ringing (silently). */
+    fun closeCustomReply() {
+        customReplyWatch?.cancel()
+        _customReply.value = CustomReply.Closed
+    }
     fun end() = callSession.end()
 
     /** SIMs to offer when a call waits for one (CallSnapshot.needsSimChoice). */

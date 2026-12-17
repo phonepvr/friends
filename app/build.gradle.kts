@@ -32,8 +32,8 @@ android {
         // test build from before dev builds got their own id (versionCode up to
         // 21801), and Android only installs a higher versionCode over an installed
         // one. See RELEASING.md.
-        versionCode = 30005
-        versionName = "1.1.6"
+        versionCode = 30006
+        versionName = "1.1.7"
 
         // CI experimentation overrides the literals above via env (APP_VERSION_CODE
         // / APP_VERSION_NAME, derived from github.run_number) so every branch build
@@ -195,4 +195,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.robolectric)
+    // Compose UI tests on the JVM. Test-only, so neither APK changes. The empty
+    // activity createComposeRule() launches is registered by each test with
+    // Robolectric, rather than shipping ui-test-manifest in debug builds.
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
 }

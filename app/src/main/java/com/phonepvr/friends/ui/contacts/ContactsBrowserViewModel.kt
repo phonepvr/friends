@@ -202,14 +202,13 @@ class ContactsBrowserViewModel @Inject constructor(
         if (groupMemberIds != null) {
             scoped = scoped.filter { it.contactId in groupMemberIds }
         }
-        if (controls.query.isBlank()) return scoped
-        return scoped.filter { c ->
-            ContactSearch.matches(
-                query = controls.query,
-                displayName = c.displayName,
-                phoneNumbers = c.phoneNumbers,
-                extraText = controls.extraText[c.contactId],
-            )
-        }
+        // Name matches first, then contacts found only by number or other fields.
+        return ContactSearch.search(
+            items = scoped,
+            query = controls.query,
+            displayName = { it.displayName },
+            phoneNumbers = { it.phoneNumbers },
+            extraText = { controls.extraText[it.contactId] },
+        )
     }
 }

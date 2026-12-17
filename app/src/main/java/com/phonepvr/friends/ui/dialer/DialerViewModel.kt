@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.phonepvr.friends.data.calllog.CallLogWriter
 import com.phonepvr.friends.data.contacts.BondIndex
 import com.phonepvr.friends.data.contacts.ContactPhone
+import com.phonepvr.friends.data.contacts.ContactSearch
 import com.phonepvr.friends.data.contacts.DeviceContact
 import com.phonepvr.friends.data.contacts.SystemContactsRepository
 import com.phonepvr.friends.data.db.dao.PersonDao
@@ -24,10 +25,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -220,25 +223,37 @@ class DialerViewModel @Inject constructor(
     }
 
     /**
-     * Substring contact search driven by [query]. Hits when the trimmed query
-     * is at least 2 chars; matches against name (case-insensitive) and the
-     * digits of any phone number. Capped at 50 results so a typo doesn't list
-     * the whole address book.
+     * Organisation / nickname / notes / email text per contact id, so the Calls
+     * search finds the same people as the Contacts tab. Loaded only while a search
+     * is active and dropped afterwards; it never gates the query, so typing stays
+     * instant and results widen once the fields arrive.
+     */
+    private val extraSearchText: Flow<Map<Long, String>> =
+        combine(query.map { it.trim().length >= MIN_QUERY_LENGTH }, contactsGranted) { searching, granted ->
+            searching && granted
+        }
+            .distinctUntilChanged()
+            .transformLatest { active ->
+                emit(emptyMap())
+                if (active) emit(systemContactsRepository.searchText())
+            }
+
+    /**
+     * Contact search driven by [query], using the shared [ContactSearch] rules:
+     * each word matched separately, name matches listed first. Starts at 2 chars
+     * and is capped at 50 results so a short query doesn't list the whole address
+     * book.
      */
     private val searchResults: Flow<List<ContactSearchResult>> =
-        combine(query, contactsFlow, bondIndexFlow) { q, contacts, bondIndex ->
-            val trimmed = q.trim()
-            if (trimmed.length < 2) return@combine emptyList()
-            val lowerName = trimmed.lowercase()
-            val digits = trimmed.filter(Char::isDigit)
-            contacts.asSequence()
-                .filter { c ->
-                    c.displayName.lowercase().contains(lowerName) ||
-                        (
-                            digits.isNotEmpty() &&
-                                c.phoneNumbers.any { it.filter(Char::isDigit).contains(digits) }
-                            )
-                }
+        combine(query, contactsFlow, bondIndexFlow, extraSearchText) { q, contacts, bondIndex, extra ->
+            if (q.trim().length < MIN_QUERY_LENGTH) return@combine emptyList()
+            ContactSearch.search(
+                items = contacts,
+                query = q,
+                displayName = { it.displayName },
+                phoneNumbers = { it.phoneNumbers },
+                extraText = { extra[it.contactId] },
+            )
                 .take(SEARCH_RESULT_LIMIT)
                 .map { c ->
                     val person = bondIndex.personFor(c)
@@ -253,7 +268,6 @@ class DialerViewModel @Inject constructor(
                         photoUri = c.photoUri,
                     )
                 }
-                .toList()
         }
 
     val state: StateFlow<DialerUiState> = combine(
@@ -359,6 +373,7 @@ class DialerViewModel @Inject constructor(
          *  code prefixes still match (e.g. +44 7xxx vs 07xxx in the UK). */
         private const val SUFFIX_DIGITS = 9
         private const val SEARCH_RESULT_LIMIT = 50
+        private const val MIN_QUERY_LENGTH = 2
 
         /** Key in SettingsRepository.dismissedTooltipIds once "Not now" is tapped. */
         const val PHONE_APP_BANNER_ID = "calls_phone_app_banner"

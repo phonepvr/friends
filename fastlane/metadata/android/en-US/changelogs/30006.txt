@@ -1,0 +1,5 @@
+Search now matches each word on its own, in any order, across a contact's name, company, nickname, notes and numbers. Best name matches are listed first, and the Calls tab finds the same people as the Contacts tab.
+
+You can edit your saved quick replies, and write your own when declining a call.
+
+The last row of each list now scrolls clear of the round button, so its call button can be tapped.

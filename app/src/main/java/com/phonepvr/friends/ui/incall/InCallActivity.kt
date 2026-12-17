@@ -1,11 +1,13 @@
 package com.phonepvr.friends.ui.incall
 
+import android.app.KeyguardManager
 import android.app.PictureInPictureParams
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -100,8 +102,11 @@ class InCallActivity : ComponentActivity() {
             // After the call ends, hold the "Call ended" screen for a beat
             // so the user sees what happened, then finish so the activity
             // doesn't loiter in recents.
-            LaunchedEffect(state.callEnded) {
-                if (state.callEnded) {
+            // A reply typed during the call keeps the screen up after the call
+            // ends, so the text can still go to the SMS app instead of being lost.
+            val customReply by viewModel.customReply.collectAsStateWithLifecycle()
+            LaunchedEffect(state.callEnded, customReply.holdsScreenOpen) {
+                if (state.callEnded && !customReply.holdsScreenOpen) {
                     delay(800)
                     finish()
                 }
@@ -119,6 +124,15 @@ class InCallActivity : ComponentActivity() {
                         onDismiss = viewModel::end,
                     )
                 }
+                CustomReplySheet(
+                    reply = customReply,
+                    onTextChange = viewModel::updateCustomReply,
+                    onSend = viewModel::sendCustomReply,
+                    onOpenMessages = { number, text ->
+                        openInMessages(number, text, onDone = viewModel::closeCustomReply)
+                    },
+                    onClose = viewModel::closeCustomReply,
+                )
                 Surface {
                     InCallScreen(
                         state = state,
@@ -129,6 +143,7 @@ class InCallActivity : ComponentActivity() {
                         onEndAndAnswer = viewModel::endOngoingAndAnswer,
                         onReject = viewModel::reject,
                         onRejectWith = viewModel::rejectWith,
+                        onWriteOwnReply = viewModel::startCustomReply,
                         onBlockReject = viewModel::blockAndReject,
                         onEnd = viewModel::end,
                         onToggleMute = viewModel::toggleMute,
@@ -144,6 +159,42 @@ class InCallActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Hands an unsent reply to the user's SMS app, number and text filled in.
+     * This screen can show over the lock screen; the SMS app can't, so ask
+     * to unlock first. Bondwidth never sends the text itself (no SMS
+     * permission, no network): the user taps Send in their own app.
+     *
+     * [onDone] closes the reply, which lets this screen finish. It runs only
+     * after the hand-off (or a cancelled unlock), since finishing first
+     * would drop the unlock callback.
+     */
+    private fun openInMessages(number: String, text: String, onDone: () -> Unit) {
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
+            .putExtra("sms_body", text)
+        val launch = {
+            runCatching { startActivity(intent) }
+            onDone()
+        }
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked == true) {
+            keyguard.requestDismissKeyguard(
+                this,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() {
+                        launch()
+                    }
+
+                    // Not unlocked: keep the sheet, so the text is still there.
+                    override fun onDismissCancelled() = Unit
+                    override fun onDismissError() = Unit
+                },
+            )
+        } else {
+            launch()
         }
     }
 

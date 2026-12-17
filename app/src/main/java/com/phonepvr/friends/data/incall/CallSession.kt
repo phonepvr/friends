@@ -225,9 +225,22 @@ class CallSession @Inject constructor() {
      * Rejects the call and asks Telecom to send [message] back as an SMS
      * (the "can't talk right now" quick replies). The telephony layer
      * delivers the text; Bondwidth itself never touches the network.
+     *
+     * Returns false when there was no ringing call to reject (it ended, or
+     * the call [callId] is no longer ringing), so nothing was sent.
      */
-    fun rejectWithMessage(message: String) {
-        ringingCall()?.reject(true, message)
+    fun rejectWithMessage(message: String, callId: String? = null): Boolean {
+        // With a callId, only that call: a reply typed for one caller must
+        // never go to a different call that happens to be ringing now.
+        val call = if (callId == null) {
+            ringingCall()
+        } else {
+            calls.firstOrNull {
+                it.snapshot.callId == callId && it.snapshot.state == CallSimpleState.RINGING
+            }?.call
+        } ?: return false
+        call.reject(true, message)
+        return true
     }
 
     fun end() {

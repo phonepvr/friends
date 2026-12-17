@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phonepvr.friends.data.settings.DEFAULT_QUICK_REPLIES
 import com.phonepvr.friends.data.settings.SettingsRepository
+import com.phonepvr.friends.domain.quickreply.QuickReplyCheck
+import com.phonepvr.friends.domain.quickreply.applyQuickReplyEdit
+import com.phonepvr.friends.domain.quickreply.checkQuickReply
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +19,7 @@ import javax.inject.Inject
 /**
  * Editor for the quick-reply messages shown on long-press of Reject during
  * an incoming call. Order is preserved (top of the list shows first); the
- * user can add, remove, and reset to defaults.
+ * user can add, edit, remove, and reset to defaults.
  */
 @HiltViewModel
 class QuickRepliesViewModel @Inject constructor(
@@ -29,13 +32,23 @@ class QuickRepliesViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun add(text: String) {
-        val cleaned = text.trim()
-        if (cleaned.isEmpty()) return
         viewModelScope.launch {
             val current = settingsRepository.settings.first().quickReplyMessages
-            // Silently no-op on duplicates so the list stays clean.
-            if (cleaned !in current) {
-                settingsRepository.setQuickReplyMessages(current + cleaned)
+            // The screen already greys out Add for these; this re-checks
+            // against the stored list in case it changed underneath.
+            val check = checkQuickReply(text, current)
+            if (check is QuickReplyCheck.Ok) {
+                settingsRepository.setQuickReplyMessages(current + check.text)
+            }
+        }
+    }
+
+    /** Replaces the reply at [index] in place, keeping the list's order. */
+    fun edit(index: Int, text: String) {
+        viewModelScope.launch {
+            val current = settingsRepository.settings.first().quickReplyMessages
+            applyQuickReplyEdit(current, index, text)?.let {
+                settingsRepository.setQuickReplyMessages(it)
             }
         }
     }

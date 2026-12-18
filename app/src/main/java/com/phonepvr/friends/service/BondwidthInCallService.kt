@@ -13,12 +13,15 @@ import com.phonepvr.friends.data.dialer.SimMemory
 import com.phonepvr.friends.data.incall.CallSession
 import com.phonepvr.friends.data.incall.CallSimpleState
 import com.phonepvr.friends.data.incall.CallSnapshot
+import com.phonepvr.friends.data.incall.CallVibrator
 import com.phonepvr.friends.data.incall.CallerIdentityResolver
 import com.phonepvr.friends.data.incall.ProximityPolicy
 import com.phonepvr.friends.data.incall.ProximityScreenLock
 import com.phonepvr.friends.data.incall.RingAlert
 import com.phonepvr.friends.data.incall.Ringer
+import com.phonepvr.friends.data.settings.AppSettings
 import com.phonepvr.friends.data.settings.SettingsRepository
+import com.phonepvr.friends.domain.incall.CallBuzz
 import com.phonepvr.friends.ui.incall.InCallActivity
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -62,9 +65,15 @@ class BondwidthInCallService : InCallService() {
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var simMemory: SimMemory
     @Inject lateinit var callPlacer: CallPlacer
+    @Inject lateinit var callVibrator: CallVibrator
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var inForeground = false
+
+    // Latest settings, kept current so a buzz can be played the moment it
+    // happens (see CallSession.buzzListener) without waiting on DataStore.
+    @Volatile
+    private var settings = AppSettings()
 
     override fun onCreate() {
         super.onCreate()
@@ -82,6 +91,14 @@ class BondwidthInCallService : InCallService() {
             }
                 .distinctUntilChanged()
                 .collect { proximityScreenLock.update(it) }
+        }
+        scope.launch { settingsRepository.settings.collect { settings = it } }
+        callSession.buzzListener = { buzz ->
+            val enabled = when (buzz) {
+                CallBuzz.CONNECTED -> settings.vibrateOnAnswer
+                CallBuzz.ENDED -> settings.vibrateOnEnd
+            }
+            if (enabled) callVibrator.play(buzz)
         }
     }
 
@@ -188,6 +205,7 @@ class BondwidthInCallService : InCallService() {
         proximityScreenLock.update(ProximityPolicy.Action.RELEASE_WHEN_CLEAR)
         ringer.stop()
         callSession.detachService(this)
+        callSession.buzzListener = null
         callNotifier.cancel()
         scope.cancel()
     }

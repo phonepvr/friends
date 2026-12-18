@@ -82,6 +82,17 @@ data class AppSettings(
      */
     val proximityScreenOff: Boolean = true,
     /**
+     * One buzz when the person you're calling picks up, so you can hold the
+     * phone without watching the screen (issue #85). Off by default.
+     * Device-specific, so not part of backups.
+     */
+    val vibrateOnAnswer: Boolean = false,
+    /**
+     * Two buzzes when the other side hangs up or an outgoing call doesn't
+     * connect (issue #85). Off by default. Not part of backups.
+     */
+    val vibrateOnEnd: Boolean = false,
+    /**
      * Reject calls that hide their number (private, unknown, unavailable) without
      * ringing. Works through Android's call screening, which only the phone app
      * gets, so it needs Bondwidth to be the phone app. Off by default.
@@ -163,6 +174,8 @@ class SettingsRepository @Inject constructor(
                 dismissedTooltipIds = prefs[Keys.DISMISSED_TOOLTIPS].orEmpty(),
                 hideFromScreenshots = prefs[Keys.HIDE_FROM_SCREENSHOTS] ?: false,
                 proximityScreenOff = prefs[Keys.PROXIMITY_SCREEN_OFF] ?: true,
+                vibrateOnAnswer = prefs[Keys.VIBRATE_ON_ANSWER] ?: false,
+                vibrateOnEnd = prefs[Keys.VIBRATE_ON_END] ?: false,
                 blockHiddenCallers = prefs[Keys.BLOCK_HIDDEN_CALLERS] ?: false,
                 autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: false,
                 autoBackupFolderUri = prefs[Keys.AUTO_BACKUP_FOLDER]?.takeIf { it.isNotBlank() },
@@ -297,6 +310,14 @@ class SettingsRepository @Inject constructor(
         dataStore.edit { it[Keys.PROXIMITY_SCREEN_OFF] = enabled }
     }
 
+    suspend fun setVibrateOnAnswer(enabled: Boolean) {
+        dataStore.edit { it[Keys.VIBRATE_ON_ANSWER] = enabled }
+    }
+
+    suspend fun setVibrateOnEnd(enabled: Boolean) {
+        dataStore.edit { it[Keys.VIBRATE_ON_END] = enabled }
+    }
+
     suspend fun setBlockHiddenCallers(enabled: Boolean) {
         dataStore.edit { it[Keys.BLOCK_HIDDEN_CALLERS] = enabled }
     }
@@ -400,6 +421,8 @@ class SettingsRepository @Inject constructor(
         val DISMISSED_TOOLTIPS = stringSetPreferencesKey("dismissed_tooltips")
         val HIDE_FROM_SCREENSHOTS = booleanPreferencesKey("hide_from_screenshots")
         val PROXIMITY_SCREEN_OFF = booleanPreferencesKey("proximity_screen_off")
+        val VIBRATE_ON_ANSWER = booleanPreferencesKey("vibrate_on_answer")
+        val VIBRATE_ON_END = booleanPreferencesKey("vibrate_on_end")
         val BLOCK_HIDDEN_CALLERS = booleanPreferencesKey("block_hidden_callers")
         val QUICK_REPLIES = stringPreferencesKey("quick_reply_messages")
         val SPEED_DIAL = stringPreferencesKey("speed_dial_map")

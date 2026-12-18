@@ -321,6 +321,44 @@ fun SettingsScreen(
                     viewModel.setProximityScreenOff(!settings.proximityScreenOff)
                 },
             )
+            val onlyAsPhoneApp =
+                if (isDefaultDialer) "" else " Works only while Bondwidth is your phone app."
+            ListItem(
+                headlineContent = { Text("Vibrate when answered") },
+                supportingContent = {
+                    Text(
+                        "One buzz when the person you're calling picks up, so you " +
+                            "don't have to watch the screen." + onlyAsPhoneApp,
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = settings.vibrateOnAnswer,
+                        onCheckedChange = viewModel::setVibrateOnAnswer,
+                    )
+                },
+                modifier = Modifier.clickable {
+                    viewModel.setVibrateOnAnswer(!settings.vibrateOnAnswer)
+                },
+            )
+            ListItem(
+                headlineContent = { Text("Vibrate when a call ends") },
+                supportingContent = {
+                    Text(
+                        "Two buzzes when the other side hangs up or an outgoing call " +
+                            "doesn't connect." + onlyAsPhoneApp,
+                    )
+                },
+                trailingContent = {
+                    Switch(
+                        checked = settings.vibrateOnEnd,
+                        onCheckedChange = viewModel::setVibrateOnEnd,
+                    )
+                },
+                modifier = Modifier.clickable {
+                    viewModel.setVibrateOnEnd(!settings.vibrateOnEnd)
+                },
+            )
             ListItem(
                 headlineContent = { Text("Quick replies") },
                 supportingContent = {

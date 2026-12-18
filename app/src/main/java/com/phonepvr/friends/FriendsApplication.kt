@@ -6,6 +6,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.phonepvr.friends.data.calllog.CallLogChangeObserver
 import com.phonepvr.friends.data.contacts.BondContactReconciler
+import com.phonepvr.friends.data.interactions.InteractionDropFolder
 import com.phonepvr.friends.data.repository.CallLogAutoSync
 import com.phonepvr.friends.data.settings.SettingsRepository
 import com.phonepvr.friends.widget.WidgetRefreshObserver
@@ -38,6 +39,9 @@ class FriendsApplication : Application() {
 
     @Inject
     lateinit var bondContactReconciler: BondContactReconciler
+
+    @Inject
+    lateinit var interactionDropFolder: InteractionDropFolder
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -83,6 +87,9 @@ class FriendsApplication : Application() {
                         // permission grants that arrived after launch.
                         bondContactReconciler.reconcile()
                         runCatching { callLogAutoSync.syncAllPeople() }
+                        // Opt-in: add interactions from files dropped in the
+                        // folder the user picked. No folder chosen = no-op.
+                        runCatching { interactionDropFolder.importPending() }
                     }
                 }
             },

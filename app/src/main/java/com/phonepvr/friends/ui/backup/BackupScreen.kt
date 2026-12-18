@@ -53,10 +53,12 @@ import java.time.format.FormatStyle
 @Composable
 fun BackupScreen(
     onBack: () -> Unit,
+    onImportInteractions: (uri: String) -> Unit,
     viewModel: BackupViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val auto by viewModel.autoBackup.collectAsStateWithLifecycle()
+    val interactionFolder by viewModel.interactionFolder.collectAsStateWithLifecycle()
     var showExportDialog by remember { mutableStateOf(false) }
     var showImportConfirm by remember { mutableStateOf(false) }
     var pendingExportPassphrase by remember { mutableStateOf("") }
@@ -77,6 +79,17 @@ fun BackupScreen(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
         if (uri != null) viewModel.onFolderPicked(uri)
+    }
+    val pickInteractionsFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        // The review screen reads the file and asks before adding anything.
+        if (uri != null) onImportInteractions(uri.toString())
+    }
+    val pickInteractionsFolder = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) viewModel.onInteractionFolderPicked(uri)
     }
 
     Scaffold(
@@ -140,6 +153,28 @@ fun BackupScreen(
             state.result?.let { result ->
                 ResultCard(result = result, onDismiss = viewModel::clearResult)
             }
+            ActionCard(
+                title = "Import interactions",
+                body = "Adds messages, meetings or calls from a JSON file to your bonds' " +
+                    "timelines, for example ones converted from a chat export. Nothing is " +
+                    "replaced, no bonds are created, and you review the file before anything " +
+                    "is added.",
+                buttonText = "Choose file",
+                enabled = !state.busy,
+                // application/json first; many file managers label .json files
+                // text/plain or octet-stream, so those stay pickable too.
+                onClick = {
+                    pickInteractionsFile.launch(
+                        arrayOf("application/json", "text/plain", "application/octet-stream"),
+                    )
+                },
+            )
+            InteractionFolderCard(
+                state = interactionFolder,
+                onChooseFolder = { pickInteractionsFolder.launch(null) },
+                onImportNow = viewModel::importInteractionFolderNow,
+                onStop = viewModel::stopInteractionFolder,
+            )
         }
     }
 
@@ -305,6 +340,67 @@ private fun AutoBackupCard(
                     modifier = Modifier.align(Alignment.End),
                 ) {
                     Text(if (state.running) "Backing up…" else "Back up now")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Opt-in folder import: every `.json` interactions file dropped into the chosen
+ * folder (by the user, or by a sync tool they run) is added each time the app
+ * opens, then renamed so it is read once. Same rules as importing one file,
+ * without the review step, which is why the folder has to be picked by hand.
+ */
+@Composable
+private fun InteractionFolderCard(
+    state: InteractionFolderUiState,
+    onChooseFolder: () -> Unit,
+    onImportNow: () -> Unit,
+    onStop: () -> Unit,
+) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Interactions folder", style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = "Pick a folder and Bondwidth adds the interactions from any .json file " +
+                    "placed in it, each time the app opens. Files are renamed to .imported once " +
+                    "read. Only that folder is read, on this phone, and only new entries are added.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (state.folderLabel == null) {
+                Button(onClick = onChooseFolder, modifier = Modifier.align(Alignment.End)) {
+                    Text("Choose folder")
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Folder: ${state.folderLabel}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onChooseFolder) { Text("Change") }
+                }
+                state.lastResult?.let { result ->
+                    Text(
+                        text = "Last import" +
+                            (state.lastRunAt?.let { " (${formatBackupTime(it)})" } ?: "") +
+                            ": $result",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextButton(onClick = onStop) { Text("Stop") }
+                    Button(onClick = onImportNow, enabled = !state.running) {
+                        Text(if (state.running) "Importing…" else "Import now")
+                    }
                 }
             }
         }

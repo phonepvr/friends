@@ -1,0 +1,3 @@
+New in Settings → Phone app: an optional buzz when the person you're calling picks up, and another when a call ends, so you can hold the phone without watching the screen. Both work in Silent mode.
+
+Incoming calls now vibrate as well as ring, when your phone is set to vibrate.

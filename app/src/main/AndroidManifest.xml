@@ -62,6 +62,11 @@
          is off if the user dismisses the call UI). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Vibrate for an incoming call (Ringer), and the optional "connected" /
+         "call ended" buzzes (CallVibrator, issue #85). A normal permission:
+         granted at install, no prompt. Without it Vibrator.vibrate() throws. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- Route call audio through speaker / bluetooth / earpiece. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 

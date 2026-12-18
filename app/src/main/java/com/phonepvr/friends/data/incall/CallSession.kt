@@ -4,6 +4,10 @@ import android.os.Build
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
+import com.phonepvr.friends.domain.incall.CallBuzz
+import com.phonepvr.friends.domain.incall.CallBuzzTracker
+import com.phonepvr.friends.domain.incall.CallObservation
+import com.phonepvr.friends.domain.incall.CallPhase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -124,6 +128,18 @@ class CallSession @Inject constructor() {
     )
     val audio: StateFlow<AudioSnapshot> = _audio.asStateFlow()
 
+    private val buzzTracker = CallBuzzTracker()
+
+    /**
+     * Told about "connected" and "call ended" moments for the optional
+     * vibrations (issue #85), whatever the settings say: the listener checks
+     * them. Called synchronously from the state update rather than through a
+     * flow, because the last call's end arrives just before Telecom unbinds
+     * the service, and a coroutine resumed later could miss it.
+     */
+    @Volatile
+    var buzzListener: ((CallBuzz) -> Unit)? = null
+
     // --- Wiring from the InCallService ---
 
     fun attachService(svc: InCallService) {
@@ -165,8 +181,23 @@ class CallSession @Inject constructor() {
         _heldSnapshot.value = lineup.held
         _callWaiting.value = lineup.waiting
         _ringAlert.value = lineup.alert
+        buzzTracker.observe(calls.map { it.snapshot.toObservation(buzzId(it.call)) })
+            .forEach { buzz -> buzzListener?.invoke(buzz) }
         answerOncePreviousCallEnds()
     }
+
+    /**
+     * Records that the app itself is ending [call], so its end doesn't buzz:
+     * you pressed the button, you know. A conference takes its legs with it.
+     */
+    private fun markEndedLocally(call: Call) {
+        (listOf(call) + call.children).forEach { buzzTracker.markEndedLocally(buzzId(it)) }
+    }
+
+    // Keyed on the Call object alone: unlike CallSnapshot.callId it can't
+    // change mid-call (if the handle were updated), which would read as the
+    // call ending and buzz by mistake.
+    private fun buzzId(call: Call): String = System.identityHashCode(call).toString()
 
     // --- UI actions ---
 
@@ -200,6 +231,7 @@ class CallSession @Inject constructor() {
         val ongoing = calls.firstOrNull { it.snapshot.callId == ongoingId }?.call ?: return accept()
         val waiting = ringingCall() ?: return
         answerAfterEnding = ongoing to waiting
+        markEndedLocally(ongoing)
         ongoing.disconnect()
     }
 
@@ -218,7 +250,9 @@ class CallSession @Inject constructor() {
     }
 
     fun reject() {
-        ringingCall()?.reject(false, null)
+        val call = ringingCall() ?: return
+        markEndedLocally(call)
+        call.reject(false, null)
     }
 
     /**
@@ -239,12 +273,15 @@ class CallSession @Inject constructor() {
                 it.snapshot.callId == callId && it.snapshot.state == CallSimpleState.RINGING
             }?.call
         } ?: return false
+        markEndedLocally(call)
         call.reject(true, message)
         return true
     }
 
     fun end() {
-        primaryCall()?.disconnect()
+        val call = primaryCall() ?: return
+        markEndedLocally(call)
+        call.disconnect()
     }
 
     /** Answers Android's "which SIM?" for the call waiting on it ([CallSnapshot.needsSimChoice]). */
@@ -414,6 +451,21 @@ private fun Call.toSnapshot(): CallSnapshot {
         needsSimChoice = rawState == Call.STATE_SELECT_PHONE_ACCOUNT,
     )
 }
+
+private fun CallSnapshot.toObservation(id: String) = CallObservation(
+    id = id,
+    phase = when (state) {
+        CallSimpleState.NEW,
+        CallSimpleState.DIALING,
+        CallSimpleState.CONNECTING,
+        -> CallPhase.PRE_CONNECT
+        CallSimpleState.RINGING -> CallPhase.RINGING
+        CallSimpleState.ACTIVE -> CallPhase.ACTIVE
+        CallSimpleState.HOLDING -> CallPhase.HOLDING
+        CallSimpleState.DISCONNECTED -> CallPhase.ENDED
+    },
+    outgoing = direction == CallDirection.OUTGOING,
+)
 
 private fun Int.toSimpleState(): CallSimpleState = when (this) {
     Call.STATE_NEW -> CallSimpleState.NEW

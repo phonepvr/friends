@@ -17,15 +17,15 @@ automatically, and the app shows who is getting overdue. It ships on F-Droid as
 3. Write a QA plan and test it by hand. Confirm everything works.
 4. Open the PR in `phonepvr/friends` and merge it into the current release
    branch (see below), not `main`:
-   `gh pr create --repo phonepvr/friends --base release/1.1.7`.
+   `gh pr create --repo phonepvr/friends --base release/1.1.8`.
    Only then move on to the next task.
 5. Start each new task from the latest release branch
-   (`git checkout release/1.1.7 && git pull`, then create a new branch).
+   (`git checkout release/1.1.8 && git pull`, then create a new branch).
 
 ### Release branches
 
 Fixes for the next version collect on `release/X.Y.Z` (currently
-`release/1.1.7`), cut from `main`. Each fix still gets its own branch and PR,
+`release/1.1.8`), cut from `main`. Each fix still gets its own branch and PR,
 based on the release branch. To ship: one PR on the release branch bumps the
 version and adds the changelog, then the release branch merges into `main`
 with a merge commit (not squash), so each fix keeps its own commit. Tag

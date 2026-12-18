@@ -123,6 +123,14 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.setProximityScreenOff(enabled)
     }
 
+    fun setVibrateOnAnswer(enabled: Boolean) = runUpdate {
+        settingsRepository.setVibrateOnAnswer(enabled)
+    }
+
+    fun setVibrateOnEnd(enabled: Boolean) = runUpdate {
+        settingsRepository.setVibrateOnEnd(enabled)
+    }
+
     fun setBlockHiddenCallers(enabled: Boolean) = runUpdate {
         settingsRepository.setBlockHiddenCallers(enabled)
     }
